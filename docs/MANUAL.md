@@ -263,6 +263,29 @@ the grid the next time you turn them, and anything waiting for a beat starts at 
 SYNC keeps time from Move's MIDI clock: Start or Song Position gives it the bar. Without a running clock
 it keeps Move's tempo on its own grid.
 
+## 6c. Loopex Live (web page)
+A web page that shows all sixteen loops as they play: each loop's **waveform**, its **Start/End
+window**, **every active playhead** moving across it, its **position and length** (seconds, or
+bars.beats in SYNC), its **speed** and pitch, and whether it is recording, overdubbing, paused,
+muted, waiting for a beat or worn. Tempo and mode sit in the header.
+
+- **Load samples into any loop:** drop an audio file on a loop, press **Load** to pick one on your
+  computer, or **Library** to pick one already on the Move (UserLibrary). Any format your browser can
+  play (WAV, AIFF, MP3, FLAC, …) is converted to 44.1 kHz 16-bit stereo, cut to 45 s, saved to
+  `UserLibrary/Loopex/Imports` and read into the loop. What was on the loop goes to **Undo**.
+- **Play/Stop, Mute**, and click a waveform to select that loop.
+- **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
+  by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
+  the FX sequencer's step is shown when it runs.
+- **Open it from the Move** — connect the Move, then open
+  `http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html`
+  (or the **Loopex** panel in the Schwung Manager's Remote UI → *Open Loopex Live*). It must come from
+  the Move: a page on any other address cannot talk to it.
+- **Without a Move**, the same page runs as a demo with sixteen simulated loops:
+  [https://filliformes.github.io/loopex-move/live/](https://filliformes.github.io/loopex-move/live/).
+- It costs the Move nothing when nobody is looking: Loopex writes the page's snapshot (to RAM, ~10 times
+  a second) only while a page is open.
+
 ## 7. Sessions (≡ Menu button)
 
 Sixty-four slots. **Slot** browses (one slot per four detents), **Save** writes, **Load** reads, **Del** (K4) erases the slot, **Clear** (K5) wipes all sixteen loops and resets every loop's settings to factory — after a confirmation. The global pages (Input, Output, Perform, Drift, Sends) are left as they are: it is the loops, not the rig. **Reset** (K6) takes every *setting* of the selected loop back to factory — speed, filter, EQ, sends, playheads, HeadMix, all of it — after a confirmation. The audio stays and keeps playing from where it was; hold the pad if you want that cleared too. **Reset All** (K7) does the same for all sixteen pads at once. Saving over a used slot, or deleting one, asks first (K8 = yes, K5 = no, Back cancels). Each slot is named by date and time (`Sep 14 21:30` in the footer); the header shows which session is loaded, or **New**. A successful save shows a burst.

@@ -687,6 +687,13 @@ typedef struct {
     atomic_int waveReq;     /* voiceIndex+1 */
     atomic_int waveRdy;     /* index of the finished buffer, -1 = none yet */
     char waveOut[2][257]; int waveOutTrack[2];
+    /* Loopex Live (the web page, 0.9.7). The page pings "webWatch" every couple of seconds; while it does,
+     * the sio worker writes a small JSON snapshot + per-loop waveforms to LIVE_DIR ~10x a second (a tmpfs
+     * behind a symlink, so no flash wear). "webLoad" asks the worker to read a WAV into a loop. */
+    long webSeen; int liveTick, liveOk; long liveSeq;
+    char webLoadPath[256]; atomic_int webLoadVoice; int webLoadPlay, webLoadRes; long webLoadSeq;
+    char webName[16][48]; int webNameLen[16];
+    const int16_t *wvBuf[16]; int wvLen[16], wvState[16], wvAt[16], wvRev[16];
     /* Tape stop / speed-up (Left / Right arrows): log2 speed, smoothed per sample */
     int tapeHold; double tapeLs, tapeSpd, tapeGain;
     /* Input FX (record chain): full EQ + record tape speed */
@@ -903,14 +910,90 @@ static void prof_dump(loopex_t *s){
         fprintf(f,"shifter ACTIVE on loop %d: Pit=%.4f (%.2f st) mix=%.3f warm=%d/%d late=%ld longest=%d blocks\n",i+1,v->clock,v->clock*12.0f,v->psMix,v->psWarm,v->psLat,v->psLateCount,v->psLateMax); }
     fclose(f);
 }
+#define LIVE_LINK "/data/UserData/schwung/loopex-live"   /* what the manager serves (/files/download) */
+#define LIVE_SHM  "/dev/shm/loopex-live"                  /* where the bytes actually go: RAM */
+#define LIVE_COLS 512
+static void live_setup(loopex_t *s){   /* WORKER: once. A symlink inside UserData into tmpfs; else a plain folder */
+    struct stat st;
+    if(stat("/dev/shm",&st)==0 && S_ISDIR(st.st_mode)){
+        mkdir(LIVE_SHM,0775);
+        if(lstat(LIVE_LINK,&st)!=0) { if(symlink(LIVE_SHM,LIVE_LINK)!=0) mkdir(LIVE_LINK,0775); }
+    } else mkdir(LIVE_LINK,0775);
+    s->liveOk=(stat(LIVE_LINK,&st)==0 && S_ISDIR(st.st_mode));
+    for(int i=0;i<NUM_VOICES;i++){ s->wvBuf[i]=NULL; s->wvLen[i]=-1; s->wvState[i]=-1; s->wvAt[i]=0; s->wvRev[i]=0; }
+}
+static int live_write(const char *name, const void *data, size_t len){   /* tmp + rename: the page never reads half a file */
+    char p[160], t[168]; snprintf(p,sizeof p,"%s/%s",LIVE_LINK,name); snprintf(t,sizeof t,"%s.tmp",p);
+    FILE *f=fopen(t,"wb"); if(!f) return 0;
+    int ok=(fwrite(data,1,len,f)==len); if(fclose(f)!=0) ok=0;
+    if(ok) ok=(rename(t,p)==0); if(!ok) remove(t);
+    return ok;
+}
+/* LIVE_COLS columns x (max, min), each 0..255 (128 = silence), over the loop - or the take so far. */
+static void live_wave(loopex_t *s, int i){
+    Voice *v=&s->voice[i]; const int16_t *L=v->bufferL, *R=v->bufferR;
+    int len=v->loopLen>0 ? v->loopLen : (v->state==VS_RECORDING ? v->recHead : 0);
+    if(len>LOOP_SAMPLES) len=LOOP_SAMPLES;
+    uint8_t out[LIVE_COLS*2];
+    for(int c=0;c<LIVE_COLS;c++){
+        int a=(int)((int64_t)len*c/LIVE_COLS), b=(int)((int64_t)len*(c+1)/LIVE_COLS); if(b<=a) b=a+1; if(b>len) b=len;
+        int mx=-32768, mn=32767;
+        if(L && R) for(int k=a;k<b;k++){ int x=(L[k]+R[k])>>1; if(x>mx)mx=x; if(x<mn)mn=x; }
+        if(mx<mn){ mx=0; mn=0; }
+        out[c*2]=(uint8_t)((mx+32768)>>8); out[c*2+1]=(uint8_t)((mn+32768)>>8); }
+    char nm[16]; snprintf(nm,sizeof nm,"w%02d.bin",i+1);
+    if(len>0 && live_write(nm,out,sizeof out)) s->wvRev[i]++;
+    else if(len<=0) s->wvRev[i]++;   /* empty: the page clears it */
+}
+static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watches */
+    if(!s->liveOk) return;
+    long blk=s->blockNo;
+    if(blk-s->webSeen > (long)(SR*6.0/128.0)) return;   /* no ping for 6 s: nobody is looking */
+    s->liveSeq++;
+    for(int i=0;i<NUM_VOICES;i++){ Voice *v=&s->voice[i];
+        int st=(int)v->state, live=(st==VS_RECORDING||st==VS_OVERDUBBING);
+        int changed=(v->bufferL!=s->wvBuf[i]||v->loopLen!=s->wvLen[i]||st!=s->wvState[i]);
+        if((live && (changed || s->liveSeq-s->wvAt[i]>=5)) || (!live && changed)){
+            s->wvBuf[i]=v->bufferL; s->wvLen[i]=v->loopLen; s->wvState[i]=st; s->wvAt[i]=(int)s->liveSeq;
+            live_wave(s,i); } }
+    static char js[12288]; int p=0; struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    #define LJ(...) do{ if(p<(int)sizeof js) p+=snprintf(js+p,sizeof js-(size_t)p,__VA_ARGS__); }while(0)
+    LJ("{\"t\":%lld,\"seq\":%ld,\"bpm\":%.2f,\"sync\":%d,\"beat\":%.4f,\"sel\":%d,\"dyn\":%d,\"io\":%d,\"ld\":[%ld,%d],\"v\":[",
+       (long long)ts.tv_sec*1000+ts.tv_nsec/1000000, s->liveSeq, s->bpm, s->sync, s->beatPos, s->selTrack, s->dynMode,
+       atomic_load(&s->sio.status), s->webLoadSeq, s->webLoadRes);
+    for(int i=0;i<NUM_VOICES;i++){ Voice *v=&s->voice[i];
+        int len=v->loopLen; double Ld=len>0?(double)len:1.0;
+        double spd=pow(2.0,(double)v->pitch)*s->tapeSpd*v->tempoSm; if(v->reverse>0.5f) spd=-spd;
+        LJ("%s{\"s\":%d,\"len\":%d,\"rec\":%d,\"ws\":%.0f,\"wl\":%.0f,\"spd\":%.4f,\"pit\":%.2f,\"vol\":%.3f,\"mu\":%d,\"arm\":%d,\"sp\":%d,\"w\":%.3f,\"wa\":%d,\"bpm\":%.2f,\"wr\":%d,\"h\":[",
+           i?",":"", (int)v->state, len, v->recHead, v->winS, v->winL, spd, (double)v->clock*12.0, (double)v->volume,
+           v->muted, v->armed, v->syncPend, (double)v->wear, v->wearAny, v->recBpm, s->wvRev[i]);
+        for(int k=0;k<4;k++){ double ph=(k==0)?v->playPhase:v->ph[k].phase;
+            while(ph<0)ph+=Ld; while(ph>=Ld)ph-=Ld;
+            LJ("%s[%d,%.5f]", k?",":"", k==0?1:v->ph[k].mode, ph/Ld); }
+        const char *nm=(s->webNameLen[i]>0 && s->webNameLen[i]==len) ? s->webName[i] : "";
+        LJ("],\"nm\":\"");
+        for(const char *c=nm;*c;c++) if(*c!='"'&&*c!='\\'&&(unsigned char)*c>=32) LJ("%c",*c);
+        LJ("\"}"); }
+    /* the 16 punch-in effects: how far each is engaged (its fade envelope), pressure, knobs 5-8, and who holds it */
+    LJ("],\"p\":[");
+    for(int e=0;e<NUM_PUNCH;e++){ double env=0.0, pr=(double)s->punchPress[e]; int rel=0;
+        for(int k=0;k<NUM_PSLOTS;k++){ const PunchSlot *ps=&s->pslot[k]; if(ps->idx==e){ if(ps->env>env){ env=ps->env; pr=ps->pressSm; rel=ps->releasing; } } }
+        const float *P=s->punchParams[e];
+        LJ("%s{\"a\":%.3f,\"r\":%d,\"pr\":%.3f,\"k\":[%.3f,%.3f,%.3f,%.3f],\"u\":%d,\"q\":%d}", e?",":"", env, rel, pr,
+           (double)P[0],(double)P[1],(double)P[2],(double)P[3], (int)s->fx.userHeld[e], (int)s->fx.seqHeld[e]); }
+    LJ("],\"pfx\":\"%s\",\"fx\":[%d,%d,%d]}", pfx_name(s->punchFxId), s->fx.run, s->fx.pos, s->fx.len);
+    #undef LJ
+    if(p<(int)sizeof js) live_write("live.json",js,(size_t)p);
+}
 static void *session_worker(void *arg){
     loopex_t *s=(loopex_t*)arg;
     lb_enable_ftz();   /* per-thread; the Disintegration pass runs double-precision filters here */
     char dir[256],path[352];
+    live_setup(s);
     while(1){
         while(!atomic_load(&s->sio.request)&&!atomic_load(&s->sio.cancel)&&!atomic_load(&s->undoReq)&&!atomic_load(&s->disintReq)&&!atomic_load(&s->waveReq)
 
-              &&atomic_load(&s->fxSel[0])<0&&atomic_load(&s->fxSel[1])<0&&atomic_load(&s->fxSel[2])<0){ usleep(20000); if(++s->profTick>=50){ s->profTick=0; prof_dump(s); } }
+              &&atomic_load(&s->fxSel[0])<0&&atomic_load(&s->fxSel[1])<0&&atomic_load(&s->fxSel[2])<0){ usleep(20000); if(++s->profTick>=50){ s->profTick=0; prof_dump(s); } if(++s->liveTick>=5){ s->liveTick=0; live_dump(s); } }
 
         if(atomic_load(&s->sio.cancel)) break;
 
@@ -1006,6 +1089,19 @@ static void *session_worker(void *arg){
             session_scan_names(s);
             atomic_store(&s->sio.status,3);
         } else if(req==4){ session_scan_names(s); atomic_store(&s->sio.status,0); }   /* scan only */
+        else if(req==5){                              /* ---- Loopex Live: a WAV into one loop ---- */
+            int vi=atomic_load(&s->webLoadVoice); int ok=0;
+            if(vi>=0&&vi<NUM_VOICES){ Voice *v=&s->voice[vi];   /* the callback already emptied it (and kept the old take for Undo) */
+                int nfr=wav_read(s->webLoadPath,v->bufferL,v->bufferR,LOOP_SAMPLES);
+                if(nfr>0){
+                    v->savedLoopLen=nfr; v->playPhase=0.0; v->playHead=0; v->playEnv=0.0; v->glLastSlice=-1;
+                    s->webNameLen[vi]=nfr;
+                    __atomic_store_n(&v->loopLen,nfr,__ATOMIC_RELEASE);   /* publish length LAST */
+                    if(s->webLoadPlay){ v->retrigPend=1; v->state=VS_PLAYING; } else v->state=VS_PAUSED;
+                    ok=1; } }
+            s->webLoadRes=ok?1:-1; s->webLoadSeq++;
+            atomic_store(&s->sio.status,0);
+        }
         else if(req==3){                              /* ---- CLONE a loop (off-callback memcpy) ---- */
             int a=atomic_load(&s->sio.cloneSrc), b=atomic_load(&s->sio.cloneDst);
             if(a>=0&&a<NUM_VOICES&&b>=0&&b<NUM_VOICES&&a!=b){
@@ -2638,6 +2734,7 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     atomic_store(&s->sio.request,0); atomic_store(&s->sio.cancel,0);
     atomic_store(&s->sio.busy,0); atomic_store(&s->sio.applyState,0);
     atomic_store(&s->sio.status,0); atomic_store(&s->sio.slot,1);
+    s->webSeen=-1000000000L; atomic_store(&s->webLoadVoice,-1);
     if(pthread_create(&s->sio.th,NULL,session_worker,s)==0){
         s->sio.active=1;
         struct sched_param sp; memset(&sp,0,sizeof sp);
@@ -3831,6 +3928,24 @@ static void set_param(void *inst, const char *key, const char *val) {
                 for(int i=0;i<NUM_VOICES;i++){ Voice *vv=&s->voice[i]; vv->loopEnd=lb_clampf(vv->loopEnd*(1.0f-vv->loopStart),0,1); } }
         return;
     }
+    if(strcmp(key,"webWatch")==0){ s->webSeen=s->blockNo; return; }   /* Loopex Live is looking: keep the snapshot coming */
+    if(strcmp(key,"webLoad")==0){   /* "N:P:/data/UserData/.../x.wav" - loop N (1-16), P = 1 play after loading */
+        int vi=atoi(val)-1; const char *c1=strchr(val,':'); const char *c2=c1?strchr(c1+1,':'):NULL;
+        if(vi<0||vi>=NUM_VOICES||!c2) return;
+        const char *path=c2+1; size_t pl=strlen(path);
+        if(pl<20||pl>=sizeof s->webLoadPath||strncmp(path,"/data/UserData/",15)!=0||strstr(path,"..")) return;
+        if(atomic_load(&s->sio.request)||atomic_load(&s->sio.busy)||atomic_load(&s->sio.applyState)||undo_holds(s,vi)) return;
+        Voice *v=&s->voice[vi]; if(v->state==VS_RECORDING||v->state==VS_OVERDUBBING) return;
+        if(s->dynRecVoice==vi) return;
+        s->histGroup++; loop_clear(s,v);   /* what was there goes to Undo, like a clear */
+        v->armed=0; v->syncPend=0; v->recTarget=0; v->dynDie=0; v->dynSpent=0; v->recBpm=0.0; v->tempoSm=1.0; wear_zero(v);
+        memcpy(s->webLoadPath,path,pl+1); s->webLoadPlay=(c1[1]=='1');
+        { const char *b=strrchr(path,'/'); b=b?b+1:path; size_t k=0;
+          for(;b[k]&&k<sizeof s->webName[vi]-1;k++) s->webName[vi][k]=b[k]; s->webName[vi][k]=0;
+          char *dot=strrchr(s->webName[vi],'.'); if(dot) *dot=0; }
+        s->webNameLen[vi]=-1;
+        atomic_store(&s->webLoadVoice,vi); atomic_store(&s->sio.status,2); atomic_store(&s->sio.request,5);
+        return; }
     if(strcmp(key,"cmd")==0){
         const char *c=strchr(val,':'); int vi=c?atoi(c+1):-1;
         if(atomic_load(&s->sio.status)==2 && (atomic_load(&s->sio.busy)||atomic_load(&s->sio.request)) && strncmp(val,"sel",3)!=0 && strncmp(val,"mute",4)!=0) return;   /* loading: pads are being filled, no tap / dub / arm / clear / undo */
@@ -4220,6 +4335,8 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         int r=atomic_load(&s->waveRdy);
         if(r<0||s->waveOutTrack[r]!=si)return -1;                /* nothing for THIS loop yet: UI keeps its (cleared) state */
         memcpy(buf,s->waveOut[r],257); return 256; }
+    if(strcmp(key,"rui_poll")==0) return snprintf(buf,buf_len,"1:0:0:%d",(int)(s->bpm+0.5));   /* Remote UI tool feed: a constant rev, so the manager reads
+                                                                     * "state" once per subscribe instead of every tick (Loopex Live has its own feed) */
     if(strcmp(key,"heads")==0){   /* "m,pos" x4 — pos 0..999 across the loop */
         int si=s->selTrack-1; if(si<0||si>=NUM_VOICES)return -1; Voice *v=&s->voice[si];
         int p=0; double L=(v->loopLen>0)?(double)v->loopLen:1.0;

@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Loopex</title>
+<style>
+:root { --bg:#ffffff; --panel:#f6f7f9; --line:#dde1e7; --ink:#141820; --ink2:#5b6575; --accent:#0f9c86; --accent-ink:#fff; }
+@media (prefers-color-scheme: dark) {
+  :root { --bg:#12151a; --panel:#171b22; --line:#272d38; --ink:#e7ecf2; --ink2:#98a2b3; --accent:#6fd6c4; --accent-ink:#04120e; }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 12px; }
+h1 { font-size: 14px; margin: 0 0 8px; } h1 small { font-weight: 400; color: var(--ink2); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; }
+button { font: inherit; border-radius: 6px; padding: 6px 12px; cursor: pointer; background: var(--accent); border: 1px solid var(--accent); color: var(--accent-ink); font-weight: 600; }
+.hint { color: var(--ink2); font-size: 12px; margin: 8px 0 0; }
+.link { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 11px; color: var(--ink2); overflow-wrap: anywhere; user-select: all; margin-top: 6px; }
+[hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<h1>Loopex <small>16-track tape looper</small></h1>
+<div class="card">
+  <button id="open">Open Loopex Live ↗</button>
+  <p class="hint">The sixteen loops with their waveforms, playheads, timing and speed, live. Drop a sample on a loop to load it.</p>
+  <p class="hint" id="blocked" hidden>Your browser kept this panel from opening a tab. Open this address instead:</p>
+  <div class="link" id="addr" hidden></div>
+</div>
+<script>
+'use strict';
+/* Loopex's panel in schwung-manager's Remote UI: a launcher for Loopex Live (web/index.html), which needs a
+ * whole tab. The panel sits in a sandboxed frame without allow-popups, so the tab is opened from the (same-
+ * origin) manager page's own context; if the browser still refuses, show the address. */
+const url = location.origin + '/api/remote-ui/module-assets/loopex/web/index.html';
+document.getElementById('open').addEventListener('click', () => {
+  let ok = false;
+  try {
+    if (window.top === window.self) ok = !!window.open(url, '_blank');
+    else ok = !!window.parent.Function('u', 'return window.open(u, "_blank")')(url);
+  } catch (e) { ok = false; }
+  if (ok) return;
+  document.getElementById('blocked').hidden = false;
+  const a = document.getElementById('addr'); a.hidden = false; a.textContent = url;
+});
+</script>
+</body>
+</html>

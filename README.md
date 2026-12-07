@@ -243,6 +243,29 @@ the grid the next time you turn them, and anything waiting for a beat starts at 
 SYNC keeps time from Move's MIDI clock: Start or Song Position gives it the bar. Without a running clock
 it keeps Move's tempo on its own grid.
 
+### Loopex Live (web page)
+A web page that shows all sixteen loops as they play: each loop's **waveform**, its **Start/End
+window**, **every active playhead** moving across it, its **position and length** (seconds, or
+bars.beats in SYNC), its **speed** and pitch, and whether it is recording, overdubbing, paused,
+muted, waiting for a beat or worn. Tempo and mode sit in the header.
+
+- **Load samples into any loop:** drop an audio file on a loop, press **Load** to pick one on your
+  computer, or **Library** to pick one already on the Move (UserLibrary). Any format your browser can
+  play (WAV, AIFF, MP3, FLAC, …) is converted to 44.1 kHz 16-bit stereo, cut to 45 s, saved to
+  `UserLibrary/Loopex/Imports` and read into the loop. What was on the loop goes to **Undo**.
+- **Play/Stop, Mute**, and click a waveform to select that loop.
+- **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
+  by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
+  the FX sequencer's step is shown when it runs.
+- **Open it from the Move** — connect the Move, then open
+  `http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html`
+  (or the **Loopex** panel in the Schwung Manager's Remote UI → *Open Loopex Live*). It must come from
+  the Move: a page on any other address cannot talk to it.
+- **Without a Move**, the same page runs as a demo with sixteen simulated loops:
+  [https://filliformes.github.io/loopex-move/live/](https://filliformes.github.io/loopex-move/live/).
+- It costs the Move nothing when nobody is looking: Loopex writes the page's snapshot (to RAM, ~10 times
+  a second) only while a page is open.
+
 ### Sessions
 **64 numbered slots**, saved and loaded from the **≡ (Menu)** button, each named
 `slot_YYYYMMDD_HHMM`; saving over a used slot asks for confirmation. Settings *and*
@@ -432,9 +455,11 @@ overtake-shell/            <- the active module
     pitch_shift.cc         Signalsmith Stretch wrapper (per-loop Pitch, run on the lpx-ps worker)
     warps_data.c           Warps wavetables (Fold/Shift)
     ui.js                  QuickJS Overtake UI (pads, knobs, screens, LEDs)
+  web_ui.html              Remote UI panel: opens Loopex Live
   include/plugin_api_v1.h  host API
   vendor/                  clouds_engine + signalsmith + signalsmith-stretch (third-party DSP)
   scripts/                 build.sh, install.sh, Dockerfile
+docs/live/index.html       Loopex Live (demo on GitHub Pages; shipped in the module as web/index.html)
 docs/MANUAL.md             the full manual
 docs/CHARACTER-RESEARCH.md every figure behind the 13 Character voicings, with sources
 docs/CHANGELOG.md          release history

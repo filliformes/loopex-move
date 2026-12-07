@@ -54,7 +54,9 @@ docker cp "$CID:/build/dist/loopex/dsp.so" "$WROOT/dist/loopex/dsp.so"
 docker rm "$CID" >/dev/null
 cp module.json dist/loopex/module.json
 cp src/ui.js   dist/loopex/ui.js
+cp web_ui.html dist/loopex/web_ui.html                         # Remote UI panel: the launcher
+mkdir -p dist/loopex/web && cp ../docs/live/index.html dist/loopex/web/index.html   # Loopex Live (one source: docs/live)
 
-echo "Built: dist/loopex/ (dsp.so + module.json + ui.js)"
+echo "Built: dist/loopex/ (dsp.so + module.json + ui.js + web_ui.html + web/index.html)"
 ls -l dist/loopex/
 file dist/loopex/dsp.so 2>/dev/null || true

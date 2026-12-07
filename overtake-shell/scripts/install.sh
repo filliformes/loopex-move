@@ -12,7 +12,7 @@ DEST=/data/UserData/schwung/modules/overtake/loopex
 [ -f dist/loopex/dsp.so ] || { echo "no dist/loopex/dsp.so — run scripts/build.sh first"; exit 1; }
 
 echo "staging to $MOVE_HOST ..."
-scp dist/loopex/dsp.so dist/loopex/module.json dist/loopex/ui.js "$MOVE_HOST:/data/UserData/"
+scp dist/loopex/dsp.so dist/loopex/module.json dist/loopex/ui.js dist/loopex/web_ui.html dist/loopex/web/index.html "$MOVE_HOST:/data/UserData/"
 
 echo "atomic move into place ..."
 ssh "$MOVE_HOST" "set -e
@@ -21,6 +21,8 @@ ssh "$MOVE_HOST" "set -e
   mv -f \"\$S/dsp.so\"      \"\$D/dsp.so\"
   mv -f \"\$S/module.json\" \"\$D/module.json\"
   mv -f \"\$S/ui.js\"       \"\$D/ui.js\"
+  mv -f \"\$S/web_ui.html\" \"\$D/web_ui.html\"
+  mkdir -p \"\$D/web\"; mv -f \"\$S/index.html\" \"\$D/web/index.html\"
   echo 'installed:'; ls -l \"\$D\""
 
 echo

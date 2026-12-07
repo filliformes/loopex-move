@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.9.7 — unreleased
+
+### New: Loopex Live, a web page for your loops
+- **See all sixteen loops at once, live:** each loop's waveform, its Start/End window, every active
+  playhead moving across it, its position and length (seconds, or bars.beats in SYNC), its speed and
+  pitch, and whether it is recording, overdubbing, paused, muted, waiting for a beat or worn. Tempo and
+  mode in the header.
+- **Load samples into any loop from your computer:** drop an audio file on a loop or press **Load**. Any
+  format your browser plays (WAV, AIFF, MP3, FLAC, …) is converted to 44.1 kHz 16-bit stereo, cut to 45 s,
+  saved to `UserLibrary/Loopex/Imports` and read into the loop. **Library** loads a sample that is already
+  on the Move. What was on the loop goes to Undo, like a clear.
+- **Play/Stop and Mute** each loop; click a waveform to select it on the Move.
+- **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
+  by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
+  the FX sequencer's step is shown when it runs.
+- **Open it from the Move:** `http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html`, or the Loopex panel in the Schwung Manager's Remote UI. Without a
+  Move, the same page runs as a demo: https://filliformes.github.io/loopex-move/live/
+- **Free when nobody looks:** Loopex only writes the page's snapshot (to RAM, about ten times a second)
+  while a page is open.
+
 ## v0.9.6 — 2026-10-06
 
 A new Palette effect, **Ring**; pad pressure drawn on the knob it moves; the Palette list in a

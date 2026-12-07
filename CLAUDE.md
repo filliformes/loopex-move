@@ -141,6 +141,15 @@ FXSEQ_STEPS 16             NUM_SLOTS 64      MF_NVOICE 12    DRIFT_N 4
   UI: values re-quantise only when turned; Speed/head speeds on ratios, Start 1/16, End note lengths
   (`v_grid`), header bars.beats (`v_bars`), beat lines on the waveform, pads blink while pending, and
   taps poll instead of predicting the next state.
+- **Loopex Live** (0.9.7): `docs/live/index.html` is the ONE source; build.sh copies it to the module as
+  `web/index.html` (+ `web_ui.html`, the Remote UI launcher). Same-origin on the Move
+  (`/api/remote-ui/module-assets/loopex/web/index.html`); anywhere else (GitHub Pages) it is a demo, since
+  the manager has no CORS. Feed: the sio worker writes `live.json` + `wNN.bin` (512 cols max/min) to
+  `/data/UserData/schwung/loopex-live` → symlink to `/dev/shm/loopex-live` (`live_setup/live_dump/live_wave`),
+  ~10 Hz, ONLY while `webWatch` was set in the last 6 s. The page sends set_param over `/ws/remote-ui`
+  (`overtake_dsp:webWatch|webLoad|cmd`) and never subscribes to the tool feed (that pulls the whole state
+  blob on the callback); `rui_poll` answers a constant rev for the same reason. `webLoad` "N:P:/path" →
+  loop_clear (Undo) on the callback, sio job 5 reads the WAV (16-bit; the page converts everything).
 - **Tape Wear** (0.9.5, `wear_apply`): per voice a STEREO damage map `wmap[2][WEAR_MAX]` of ~5.8 ms cells
   (weakness 70% shared / 30% per track, edge track L ×1.15, 10% cross-spill; file = nc, L, R)
   (WEAR_CELL 256), non-destructive. A head crossing a cell wears it: d += rate·(seed+4d)·(1−d),

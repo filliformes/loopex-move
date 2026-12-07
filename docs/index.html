@@ -148,6 +148,7 @@
   <a href="#lcxl">External MIDI</a>
   <a href="#drift">Drift</a>
   <a href="#sync">ASYNC / SYNC</a>
+  <a href="#live">Loopex Live (web)</a>
   <a href="#sessions">Sessions</a>
   <a href="#cheat">Cheat sheet</a>
   <a href="#credits">Credits</a>
@@ -462,6 +463,13 @@
     <tr><td>Screen</td><td>seconds</td><td>bars.beats, with beat and bar lines on the waveform</td></tr>
   </table></div>
   <p class="muted">SYNC keeps time from Move&rsquo;s MIDI clock (Start or Song Position gives it the bar); without a running clock it keeps Move&rsquo;s tempo on its own grid.</p>
+</section>
+
+<section id="live">
+  <div class="eyebrow">Loopex Live</div>
+  <h2>All sixteen loops, live, in a browser</h2>
+  <p class="lede">A web page that draws every loop as it plays: its waveform, its Start/End window, every active playhead moving across it, its position and length (bars.beats in SYNC), its speed and pitch, and whether it is recording, overdubbing, paused, muted or worn, plus the sixteen punch-in effects lighting up as they play, with their pressure and knobs. Drop an audio file on a loop to load it &mdash; any format your browser plays becomes 44.1&nbsp;kHz 16-bit stereo, up to 45&nbsp;s, and what was there goes to Undo. <b>Library</b> loads a sample already on the Move.</p>
+  <div class="note">Open it <b>from the Move</b>: <code>http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html</code> (or Remote UI &rarr; Loopex &rarr; <i>Open Loopex Live</i>). Without a Move, <a href="live/">the same page runs as a demo</a> with sixteen simulated loops. Loopex only feeds the page while it is open, so it costs nothing otherwise.</div>
 </section>
 
 <section id="sessions">

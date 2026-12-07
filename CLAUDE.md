@@ -150,6 +150,8 @@ FXSEQ_STEPS 16             NUM_SLOTS 64      MF_NVOICE 12    DRIFT_N 4
   (`overtake_dsp:webWatch|webLoad|cmd`) and never subscribes to the tool feed (that pulls the whole state
   blob on the callback); `rui_poll` answers a constant rev for the same reason. `webLoad` "N:P:/path" →
   loop_clear (Undo) on the callback, sio job 5 reads the WAV (16-bit; the page converts everything).
+  `webSet` "N:v_key:value" runs that loop-page setter on loop N (selTrack swapped around the call) and bumps
+  `webRev`, which ui.js polls to re-read its knobs. The snapshot's per-loop `k` array = the page's KEYS order.
 - **Tape Wear** (0.9.5, `wear_apply`): per voice a STEREO damage map `wmap[2][WEAR_MAX]` of ~5.8 ms cells
   (weakness 70% shared / 30% per track, edge track L ×1.15, 10% cross-spill; file = nc, L, R)
   (WEAR_CELL 256), non-destructive. A head crossing a cell wears it: d += rate·(seed+4d)·(1−d),

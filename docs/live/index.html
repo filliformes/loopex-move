@@ -113,6 +113,45 @@ canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; bac
 .fx .kn span { display: flex; justify-content: space-between; gap: 4px; min-width: 0; }
 .fx .kn b { color: var(--ink); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fx .pr { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--c); }
+
+/* ── inspector: the selected loop, editable ── */
+.work { display: grid; grid-template-columns: minmax(0, 1fr) 390px; align-items: start; }
+.work > main { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1250px) { .work { grid-template-columns: 1fr; } .work > aside { order: -1; position: static; max-height: none; margin: 12px 18px 0; } .work > main { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { .work > main { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px)  { .work > main { grid-template-columns: 1fr; } .work > aside { margin: 10px 12px 0; } }
+aside#insp { position: sticky; top: 62px; margin: 14px 18px 0 0; max-height: calc(100vh - 76px); overflow: auto;
+  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.in-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
+.in-h .num { font-family: var(--mono); color: var(--dim); }
+.in-h .nm { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.in-h button { padding: 2px 9px; font-size: 12px; }
+#inWave { display: block; width: calc(100% - 24px); margin: 0 12px; height: 132px; border-radius: 7px; background: var(--bg2); cursor: ew-resize; touch-action: none; }
+.in-win { display: flex; gap: 12px; padding: 6px 12px 2px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); flex-wrap: wrap; }
+.in-win b { color: var(--ink); font-weight: 600; }
+.in-win .hint { flex-basis: 100%; color: var(--faint); font-family: var(--sans); font-size: 11.5px; }
+.grp { border-top: 1px solid var(--line); margin-top: 8px; padding: 8px 12px 4px; }
+.grp h4 { margin: 0 0 6px; font-size: 11px; font-family: var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-weight: 500; }
+.ctl { display: grid; grid-template-columns: 74px minmax(0, 1fr) 66px; align-items: center; gap: 8px; height: 26px; }
+.ctl label { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
+.ctl .val { font-family: var(--mono); font-size: 11.5px; text-align: right; color: var(--ink); white-space: nowrap; }
+.ctl.chg label { color: var(--ink); }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 18px; background: transparent; cursor: pointer; margin: 0; }
+input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--f, 0%), var(--line2) var(--f, 0%)); }
+input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--accent) var(--f, 0%), var(--line2) var(--f, 0%)); }
+input[type=range].bi::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--line2) var(--a, 50%), var(--accent) var(--a, 50%), var(--accent) var(--b, 50%), var(--line2) var(--b, 50%)); }
+input[type=range].bi::-moz-range-track { background: linear-gradient(to right, var(--line2) var(--a, 50%), var(--accent) var(--a, 50%), var(--accent) var(--b, 50%), var(--line2) var(--b, 50%)); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%; background: var(--ink); margin-top: -4.5px; border: 2px solid var(--panel); }
+input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 50%; background: var(--ink); border: 2px solid var(--panel); }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 1px 7px; font-size: 11.5px; background: transparent; }
+.seg button + button { border-left: 1px solid var(--line); }
+.seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
+.heads { display: grid; grid-template-columns: 26px 1fr; gap: 4px 8px; align-items: center; margin-bottom: 6px; }
+.heads .hn { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
+.in-empty { padding: 26px 14px; color: var(--faint); text-align: center; }
+.slot { cursor: pointer; }
+
 footer { padding: 0 18px 26px; color: var(--faint); font-size: 12.5px; display: flex; gap: 18px; flex-wrap: wrap; }
 footer a { color: var(--dim); }
 
@@ -144,8 +183,19 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   <div class="sec-h"><b>Punch-in FX</b><span>right pads</span><span class="grow"></span><span class="seq" id="seqInfo"></span></div>
   <div class="fxgrid" id="fxgrid"></div>
 </section>
-<div class="sec-h" style="margin:16px 18px 0"><b>Loops</b><span>left pads</span></div>
+<div class="sec-h" style="margin:16px 18px 0"><b>Loops</b><span>left pads · click one to edit it</span></div>
+<div class="work">
 <main id="grid"></main>
+<aside id="insp">
+  <div class="in-h"><span class="num" id="inNum">01</span><span class="led" id="inLed"></span><span class="nm" id="inName">Loop 1</span>
+    <button id="inPlay" hidden>Stop</button><button id="inMute" hidden>Mute</button><button id="inReset" title="Every knob of this loop back to its default (the audio stays)">Reset</button></div>
+  <canvas id="inWave"></canvas>
+  <div class="in-win"><span>Start <b id="inS">–</b></span><span>Length <b id="inL">–</b></span><span>Loop <b id="inT">–</b></span>
+    <span class="hint" id="inHint">Drag the edges to trim, the middle to slide the window. In SYNC it snaps to 1/16s (hold Alt for free).</span></div>
+  <div id="inCtl"></div>
+  <div class="in-empty" id="inEmpty" hidden>Empty loop. Drop a sample on it, or record on the Move.</div>
+</aside>
+</div>
 
 <footer>
   <span>Drop audio on a loop, or use <b>Load</b>. Any format your browser plays; it becomes 44.1 kHz 16-bit stereo, up to 45 s. What was on the loop goes to Undo.</span>
@@ -409,7 +459,7 @@ function buildCards() {
     c.bLib.onclick = () => openLibrary(i);
     c.bPlay.onclick = () => command('cmd', 'tap:' + i);
     c.bMute.onclick = () => command('cmd', 'mute:' + i);
-    c.cv.onclick = () => command('cmd', 'sel:' + i, true);
+    el.addEventListener('click', (e) => { if (e.target.closest('button')) return; G.sel = i + 1; cards.forEach((cc, k) => cc.el.classList.toggle('sel', k === i)); paintInspector(); command('cmd', 'sel:' + i, true); });
     el.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); el.classList.add('over'); } });
     el.addEventListener('dragleave', () => el.classList.remove('over'));
     el.addEventListener('drop', (e) => { el.classList.remove('over'); if (!hasFiles(e)) return; e.preventDefault();
@@ -537,6 +587,7 @@ function frame(now) {
   if (!ON_MOVE) demoTick(now);
   for (let i = 0; i < NV; i++) draw(i, now);
   drawScenes(now);
+  drawInspector(now);
   if (now - lastMeta > 90) { lastMeta = now; for (let i = 0; i < NV; i++) paintMeta(i, now); paintTransport(now); }
   requestAnimationFrame(frame);
 }
@@ -569,14 +620,226 @@ function intake(snap, now) {
     v.ht = now;
     const before = v.s + ':' + v.len + ':' + v.mu + ':' + v.nm + ':' + v.sp + ':' + v.arm + ':' + v.w.toFixed(2) + ':' + v.spd + ':' + v.pit;
     Object.assign(v, { s: n.s, len: n.len, rec: n.rec, ws: n.ws, wl: n.wl, spd: n.spd, pit: n.pit, vol: n.vol, mu: n.mu,
-      arm: n.arm, sp: n.sp, w: n.w, wa: n.wa, bpm: n.bpm, h: n.h, nm: n.nm, wr: n.wr });
+      arm: n.arm, sp: n.sp, w: n.w, wa: n.wa, bpm: n.bpm, h: n.h, nm: n.nm, wr: n.wr, k: n.k || v.k });
     const after = v.s + ':' + v.len + ':' + v.mu + ':' + v.nm + ':' + v.sp + ':' + v.arm + ':' + v.w.toFixed(2) + ':' + v.spd + ':' + v.pit;
     if (before !== after) paintCard(i);
     if (ON_MOVE && v.wr !== v.waveRev) fetchWave(i, v.wr);
   }
   cards.forEach((c, i) => c.el.classList.toggle('sel', G.sel === i + 1));
+  paintInspector();
   if (snap.p) { snap.p.forEach((p, e) => Object.assign(FX[e], p)); FXG.pfx = snap.pfx || FXG.pfx;
     if (snap.fx) { FXG.run = snap.fx[0]; FXG.pos = snap.fx[1]; FXG.len = snap.fx[2] || 16; } paintFx(); }
+}
+
+
+/* ═══ INSPECTOR: the selected loop, every knob of its loop pages ════════════
+ * Edits go to Loopex as "webSet" = "N:v_key:value": the knob's own setter, on loop N, exactly as if it
+ * were turned on the Move (which re-reads its knobs when the page changes one). While a control is being
+ * moved, and ~0.9 s after, the page keeps its own value rather than the snapshot's, so nothing fights the hand. */
+const KEYS = ['v_start','v_end','v_pitch','v_clock','v_volume','v_pan','v_filter','v_djReso','v_reverse','v_sendA','v_sendB',
+  'v_sat','v_comp','v_wowflut','v_scatter','v_glitch','v_eqBass','v_eqPresFrq','v_eqPresAmt','v_eqTreble','v_tilt','v_atk','v_rel','v_wear',
+  'v_ph1spd','v_ph2spd','v_ph3spd','v_ph4spd','v_hvol2','v_hpan2','v_hvol3','v_hpan3','v_hvol4','v_hpan4'];
+const KI = Object.fromEntries(KEYS.map((k, i) => [k, i]));
+const DEF = { v_start: 0, v_end: 1, v_pitch: 0, v_clock: 0, v_volume: 0.8, v_pan: 0, v_filter: 0.5, v_djReso: 0, v_reverse: 0, v_sendA: 0, v_sendB: 0,
+  v_sat: 0, v_comp: 0, v_wowflut: 0, v_scatter: 0, v_glitch: 0, v_eqBass: 0, v_eqPresFrq: 0.5, v_eqPresAmt: 0, v_eqTreble: 0, v_tilt: 0, v_atk: 0, v_rel: 0, v_wear: 0,
+  v_ph1spd: 0.5, v_ph2spd: 0.25, v_ph3spd: 0.75, v_ph4spd: 0.5, v_hvol2: 0.8, v_hpan2: 0, v_hvol3: 0.8, v_hpan3: 0, v_hvol4: 0.8, v_hpan4: 0 };
+const pct = (x) => Math.round(x * 100) + '%';
+const sgn = (x, d) => (x > 0 ? '+' : '') + x.toFixed(d);
+const SPD_RATIOS = [0.25, 0.5, 2 / 3, 1, 1.5, 2, 4];
+const GROUPS = [
+  { t: 'Play', c: [
+    { k: 'v_pitch', l: 'Speed', lo: -2, hi: 2, st: 1 / 120, bi: 0, f: (x) => fmtSpd(Math.pow(2, x)) + '  ' + sgn(x * 12, 1) + 'st', sync: (x) => Math.log2(SPD_RATIOS.reduce((a, b) => Math.abs(b - Math.pow(2, x)) < Math.abs(a - Math.pow(2, x)) ? b : a)) },
+    { k: 'v_clock', l: 'Pitch', lo: -2, hi: 2, st: 1 / 120, bi: 0, f: (x) => sgn(x * 12, 1) + ' st' },
+    { k: 'v_volume', l: 'Volume', lo: 0, hi: 1, f: pct },
+    { k: 'v_pan', l: 'Pan', lo: -1, hi: 1, bi: 0, f: (x) => Math.abs(x) < 0.01 ? 'C' : (x < 0 ? 'L' : 'R') + Math.round(Math.abs(x) * 100) },
+    { k: 'v_reverse', l: 'Direction', seg: ['Forward', 'Reverse'] },
+    { k: 'v_filter', l: 'Filter', lo: 0, hi: 1, bi: 0.5, f: (x) => Math.abs(x - 0.5) < 0.01 ? 'off' : (x < 0.5 ? 'LP ' : 'HP ') + Math.round(Math.abs(x - 0.5) * 200) },
+    { k: 'v_djReso', l: 'Reso', lo: 0, hi: 1, f: pct },
+    { k: 'v_sendA', l: 'Send A', lo: 0, hi: 1, f: pct },
+    { k: 'v_sendB', l: 'Send B', lo: 0, hi: 1, f: pct } ] },
+  { t: 'Tone', c: [
+    { k: 'v_sat', l: 'Saturate', lo: 0, hi: 1, f: pct }, { k: 'v_comp', l: 'Comp', lo: 0, hi: 1, f: pct },
+    { k: 'v_wowflut', l: 'Wow/Flut', lo: 0, hi: 1, f: pct }, { k: 'v_scatter', l: 'Scatter', lo: 0, hi: 1, f: pct },
+    { k: 'v_glitch', l: 'Seed', lo: 0, hi: 1, f: pct }, { k: 'v_wear', l: 'Wear', lo: 0, hi: 1, f: pct } ] },
+  { t: 'EQ & envelope', c: [
+    { k: 'v_eqBass', l: 'Bass', lo: -1, hi: 1, bi: 0, f: (x) => sgn(x * 100, 0) }, { k: 'v_eqPresAmt', l: 'Mid', lo: -1, hi: 1, bi: 0, f: (x) => sgn(x * 100, 0) },
+    { k: 'v_eqPresFrq', l: 'Mid freq', lo: 0, hi: 1, f: (x) => { const hz = 150 * Math.pow(7000 / 150, x); return hz < 1000 ? Math.round(hz) + ' Hz' : (hz / 1000).toFixed(1) + ' kHz'; } },
+    { k: 'v_eqTreble', l: 'Treble', lo: -1, hi: 1, bi: 0, f: (x) => sgn(x * 100, 0) }, { k: 'v_tilt', l: 'Tilt', lo: -1, hi: 1, bi: 0, f: (x) => sgn(x * 100, 0) },
+    { k: 'v_atk', l: 'Attack', lo: 0, hi: 1, f: pct }, { k: 'v_rel', l: 'Decay', lo: 0, hi: 1, f: pct } ] },
+];
+const HEAD_MODES = ['Off', 'Fwd', 'Bwd', 'Ping', 'Jump'];
+const local = {};   /* `${loop}:${key}` -> { v, t }: what the hand set, kept until the snapshot agrees or 0.9 s pass */
+function kval(i, key) {
+  const L = local[i + ':' + key];
+  if (L && performance.now() - L.t < 900) return L.v;
+  const k = V[i].k; return k && KI[key] !== undefined && k[KI[key]] !== undefined ? k[KI[key]] : DEF[key];
+}
+const sendQ = {}; let sendTimer = 0;
+function setKnob(i, key, v, now) {   /* local first, the Move ~30x a second at most */
+  local[i + ':' + key] = { v, t: performance.now() };
+  if (!ON_MOVE) { demoSet(i, key, v); return; }
+  sendQ[i + ':' + key] = [i, key, v];
+  if (now) flushKnobs(); else if (!sendTimer) sendTimer = setTimeout(flushKnobs, 33);
+}
+function flushKnobs() {
+  sendTimer = 0;
+  for (const id of Object.keys(sendQ)) { const [i, key, v] = sendQ[id]; delete sendQ[id];
+    send('webSet', `${i + 1}:${key}:${typeof v === 'number' ? (key === 'v_start' || key === 'v_end' ? v.toFixed(7) : v.toFixed(5)) : v}`); }
+}
+let insI = -1; const ctlEls = {};
+function buildInspector() {
+  const box = $('inCtl'); box.textContent = '';
+  for (const g of GROUPS) {
+    const sec = document.createElement('div'); sec.className = 'grp'; sec.innerHTML = `<h4>${g.t}</h4>`;
+    for (const c of g.c) {
+      const row = document.createElement('div'); row.className = 'ctl';
+      row.innerHTML = `<label title="double-click the slider to reset">${c.l}</label>`;
+      if (c.seg) {
+        const seg = document.createElement('div'); seg.className = 'seg';
+        c.seg.forEach((n, ix) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { setKnob(insI, c.k, ix, true); paintInspector(); }; seg.append(b); });
+        row.append(seg, document.createElement('span')); ctlEls[c.k] = { c, row, seg };
+      } else {
+        const r = document.createElement('input'); r.type = 'range'; r.min = c.lo; r.max = c.hi; r.step = c.st || 0.001;
+        if (c.bi !== undefined) r.classList.add('bi');
+        const val = document.createElement('span'); val.className = 'val';
+        r.addEventListener('input', () => { let x = +r.value; if (c.sync && G.sync) x = c.sync(x); setKnob(insI, c.k, x); paintCtl(c.k); });
+        r.addEventListener('change', () => { flushKnobs(); });
+        r.addEventListener('dblclick', () => { setKnob(insI, c.k, DEF[c.k], true); paintCtl(c.k); });
+        row.append(r, val); ctlEls[c.k] = { c, row, r, val };
+      }
+      sec.append(row);
+    }
+    box.append(sec);
+  }
+  /* playheads: mode + speed per head, level and pan for heads 2-4 */
+  const sec = document.createElement('div'); sec.className = 'grp'; sec.innerHTML = '<h4>Playheads</h4>';
+  for (let h = 1; h <= 4; h++) {
+    const wrap = document.createElement('div'); wrap.className = 'heads';
+    const hn = document.createElement('span'); hn.className = 'hn'; hn.textContent = 'H' + h; hn.style.color = `var(--h${h})`;
+    const seg = document.createElement('div'); seg.className = 'seg';
+    HEAD_MODES.forEach((m, ix) => { const b = document.createElement('button'); b.textContent = m;
+      b.onclick = () => { setKnob(insI, 'v_ph' + h + 'mode', m, true); local[insI + ':hm' + h] = { v: ix, t: performance.now() }; paintInspector(); }; seg.append(b); });
+    wrap.append(hn, seg); sec.append(wrap);
+    ctlEls['hm' + h] = { seg };
+    const rows = [{ k: 'v_ph' + h + 'spd', l: 'Speed', lo: 0, hi: 1, st: 0.001, f: (x) => fmtSpd(0.25 * Math.pow(16, x)), sync: (x) => Math.log(SPD_RATIOS.reduce((a, b) => Math.abs(b - 0.25 * Math.pow(16, x)) < Math.abs(a - 0.25 * Math.pow(16, x)) ? b : a) / 0.25) / Math.log(16) }];
+    if (h > 1) rows.push({ k: 'v_hvol' + h, l: 'Level', lo: 0, hi: 1, f: pct }, { k: 'v_hpan' + h, l: 'Pan', lo: -1, hi: 1, bi: 0, f: (x) => Math.abs(x) < 0.01 ? 'C' : (x < 0 ? 'L' : 'R') + Math.round(Math.abs(x) * 100) });
+    for (const c of rows) {
+      const row = document.createElement('div'); row.className = 'ctl'; row.innerHTML = `<label>&nbsp;&nbsp;${c.l}</label>`;
+      const r = document.createElement('input'); r.type = 'range'; r.min = c.lo; r.max = c.hi; r.step = c.st || 0.001; if (c.bi !== undefined) r.classList.add('bi');
+      const val = document.createElement('span'); val.className = 'val';
+      r.addEventListener('input', () => { let x = +r.value; if (c.sync && G.sync) x = c.sync(x); setKnob(insI, c.k, x); paintCtl(c.k); });
+      r.addEventListener('change', () => flushKnobs());
+      r.addEventListener('dblclick', () => { setKnob(insI, c.k, DEF[c.k], true); paintCtl(c.k); });
+      row.append(r, val); sec.append(row); ctlEls[c.k] = { c, row, r, val };
+    }
+  }
+  box.append(sec);
+  $('inPlay').onclick = () => command('cmd', 'tap:' + insI);
+  $('inMute').onclick = () => command('cmd', 'mute:' + insI);
+  $('inReset').onclick = () => { if (insI < 0) return; for (const k of KEYS) setKnob(insI, k, DEF[k]);
+    for (let h = 1; h <= 4; h++) { setKnob(insI, 'v_ph' + h + 'mode', h === 1 ? 'Fwd' : 'Off'); local[insI + ':hm' + h] = { v: h === 1 ? 1 : 0, t: performance.now() }; }
+    flushKnobs(); paintInspector(); };
+  wireWave();
+}
+function paintCtl(key) {
+  const e = ctlEls[key]; if (!e || insI < 0) return;
+  const x = kval(insI, key), c = e.c;
+  if (e.seg) { [...e.seg.children].forEach((b, ix) => b.classList.toggle('on', Math.round(x) === ix)); return; }
+  if (document.activeElement !== e.r || !e.r.matches(':active')) e.r.value = x;
+  const f = (x - c.lo) / (c.hi - c.lo) * 100;
+  if (c.bi !== undefined) { const z = (c.bi - c.lo) / (c.hi - c.lo) * 100; e.r.style.setProperty('--a', Math.min(z, f) + '%'); e.r.style.setProperty('--b', Math.max(z, f) + '%'); }
+  else e.r.style.setProperty('--f', f + '%');
+  e.val.textContent = c.f ? c.f(x) : x.toFixed(2);
+  e.row.classList.toggle('chg', Math.abs(x - DEF[key]) > 0.002);
+}
+function paintInspector() {
+  insI = Math.max(0, Math.min(NV - 1, (G.sel || 1) - 1));
+  const v = V[insI];
+  $('inNum').textContent = String(insI + 1).padStart(2, '0');
+  $('inLed').className = 'led s' + v.s + (v.sp ? ' pend' : '');
+  $('inName').textContent = v.nm || (v.len ? 'Loop ' + (insI + 1) : v.s === 1 ? 'Recording…' : 'Empty');
+  const has = v.len > 0, live = !ON_MOVE || connected();
+  $('inEmpty').hidden = has || v.s === 1; $('inCtl').hidden = !has; $('inWave').hidden = !has && v.s !== 1;
+  document.querySelector('.in-win').hidden = !has;
+  $('inPlay').hidden = !(live && has && (v.s === 2 || v.s === 3 || v.s === 4)); $('inPlay').textContent = v.s === 3 ? 'Play' : 'Stop';
+  $('inMute').hidden = !(live && has); $('inMute').textContent = v.mu ? 'Unmute' : 'Mute';
+  $('inReset').hidden = !(live && has);
+  for (const k of Object.keys(ctlEls)) if (!k.startsWith('hm')) paintCtl(k);
+  for (let h = 1; h <= 4; h++) { const L = local[insI + ':hm' + h], m = L && performance.now() - L.t < 900 ? L.v : (v.h[h - 1] ? v.h[h - 1][0] : 0);
+    [...ctlEls['hm' + h].seg.children].forEach((b, ix) => b.classList.toggle('on', ix === m)); }
+  paintWin();
+}
+/* the window, from the knobs: End is a LENGTH (a share of the whole take), clamped to what is left after Start */
+function winOf(i) { const s0 = kval(i, 'v_start'), e0 = kval(i, 'v_end'); return { s: s0, L: Math.max(0, Math.min(e0, 1 - s0)) }; }
+function paintWin() {
+  const v = V[insI]; if (!v.len) return;
+  const w = winOf(insI);
+  $('inS').textContent = fmtLen(w.s * v.len); $('inL').textContent = fmtLen(w.L * v.len); $('inT').textContent = fmtLen(v.len);
+}
+function drawInspector(now) {
+  if (insI < 0) return;
+  const v = V[insI], cv = $('inWave'); if (cv.hidden) return;
+  const dpr = window.devicePixelRatio || 1, w = Math.max(10, Math.round(cv.clientWidth * dpr)), h = Math.max(10, Math.round(cv.clientHeight * dpr));
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const g = cv.getContext('2d'); g.clearRect(0, 0, w, h);
+  const mid = h / 2, pk = v.peaks;
+  if (v.s === 1 || !v.len) return;
+  const win = winOf(insI), x0 = win.s * w, x1 = (win.s + win.L) * w;
+  if (G.sync && G.bpm) {   /* the grid: beats faint, bars stronger */
+    const beat = SR * 60 / G.bpm / v.len;
+    if (beat * w > 6) for (let b = 0, n = 0; b <= 1.0001; b += beat, n++) { g.fillStyle = colors.line; g.globalAlpha = n % 4 ? 0.5 : 1; g.fillRect(Math.round(b * w), 0, 1, h); }
+    g.globalAlpha = 1;
+  }
+  g.fillStyle = colors.win; g.fillRect(x0, 0, x1 - x0, h);
+  if (pk) { const n = pk.length / 2;
+    for (let x = 0; x < w; x++) { const c = Math.min(n - 1, Math.floor(x / w * n)), hi = (pk[c * 2] - 128) / 128, lo = (pk[c * 2 + 1] - 128) / 128;
+      g.fillStyle = x >= x0 && x <= x1 ? colors['wave-in'] : colors.wave;
+      const y0 = mid - hi * mid * 0.9, y1 = mid - lo * mid * 0.9; g.fillRect(x, Math.min(y0, y1), 1, Math.max(1, Math.abs(y1 - y0))); } }
+  /* the edges, with grips */
+  g.fillStyle = colors.accent;
+  for (const x of [x0, x1]) { g.fillRect(Math.round(x) - dpr, 0, 2 * dpr, h); g.beginPath(); g.roundRect ? g.roundRect(x - 5 * dpr, mid - 14 * dpr, 10 * dpr, 28 * dpr, 3 * dpr) : g.rect(x - 5 * dpr, mid - 14 * dpr, 10 * dpr, 28 * dpr); g.fill(); }
+  for (let k = 3; k >= 0; k--) { if (k > 0 && !v.h[k][0]) continue; const x = headPos(v, k, now) * w;
+    g.globalAlpha = v.s === 3 ? 0.45 : 1; g.fillStyle = v.s === 4 && k === 0 ? colors.dub : colors[HC[k]]; g.fillRect(Math.round(x - (k ? 0.5 : 1) * dpr), 0, (k ? 1 : 2) * dpr, h); g.globalAlpha = 1; }
+}
+function wireWave() {
+  const cv = $('inWave'); let drag = null;
+  const frac = (e) => { const r = cv.getBoundingClientRect(); return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)); };
+  const snap = (f, e) => { const v = V[insI]; if (!G.sync || e.altKey || !v.len || !G.bpm) return f; const g16 = SR * 60 / G.bpm / 4 / v.len; return Math.round(f / g16) * g16; };
+  cv.addEventListener('pointerdown', (e) => {
+    const v = V[insI]; if (!v.len || v.s === 1 || v.s === 4) return;
+    const f = frac(e), win = winOf(insI), r = cv.getBoundingClientRect(), tol = 14 / r.width;
+    const a = win.s, b = win.s + win.L;
+    drag = Math.abs(f - a) < tol ? 'start' : Math.abs(f - b) < tol ? 'end' : (f > a && f < b) ? 'move' : (f < a ? 'start' : 'end');
+    drag = { mode: drag, f0: f, s0: a, L0: win.L };
+    try { cv.setPointerCapture(e.pointerId); } catch (err) { /* synthetic events */ } move(e);
+  });
+  const move = (e) => {
+    if (!drag) return;
+    const v = V[insI], min = Math.min(0.5, 256 / Math.max(1, v.len));
+    let f = snap(frac(e), e), s = drag.s0, L = drag.L0;
+    if (drag.mode === 'start') { const right = drag.s0 + drag.L0; s = Math.max(0, Math.min(f, right - min)); L = right - s; }
+    else if (drag.mode === 'end') { L = Math.max(min, Math.min(f - s, 1 - s)); }
+    else { s = Math.max(0, Math.min(1 - L, snap(drag.s0 + (frac(e) - drag.f0), e))); }
+    setKnob(insI, 'v_start', s); setKnob(insI, 'v_end', L); paintWin();
+  };
+  cv.addEventListener('pointermove', (e) => { if (drag) move(e); else {
+    const v = V[insI]; if (!v.len) return; const f = frac(e), win = winOf(insI), tol = 14 / cv.getBoundingClientRect().width;
+    cv.style.cursor = Math.abs(f - win.s) < tol || Math.abs(f - win.s - win.L) < tol ? 'ew-resize' : (f > win.s && f < win.s + win.L) ? 'grab' : 'pointer'; } });
+  const up = () => { if (drag) { drag = null; flushKnobs(); } };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+  cv.addEventListener('dblclick', () => { setKnob(insI, 'v_start', 0); setKnob(insI, 'v_end', 1, true); paintWin(); });
+}
+function demoSet(i, key, x) {   /* the demo applies what it can see */
+  const v = V[i];
+  if (!v.k) v.k = KEYS.map((k) => DEF[k]);
+  if (key.endsWith('mode')) { const h = +key[4] - 1; v.h[h][0] = HEAD_MODES.indexOf(x); demo.vel[i][h] = demo.vel[i][h] || 1; return; }
+  if (KI[key] === undefined) return;
+  v.k[KI[key]] = x;
+  if (key === 'v_start' || key === 'v_end') { const w = winOf(i); v.ws = w.s * v.len; v.wl = w.L * v.len; }
+  if (key === 'v_pitch' || key === 'v_reverse') v.spd = Math.pow(2, v.k[KI.v_pitch]) * (v.k[KI.v_reverse] > 0.5 ? -1 : 1);
+  if (key === 'v_clock') v.pit = x * 12;
+  if (key === 'v_wear') v.w = x;
+  paintCard(i);
 }
 
 /* ═══ LIVE (served by the Move) ═══════════════════════════════════════════ */
@@ -606,8 +869,9 @@ function command(key, value, quiet) {
   if (!send(key, value) && !quiet) notice('Not connected to the Move yet.', true);
 }
 
+let pollHold = 0;   /* the Move unreachable: try once a second, not ten times */
 async function poll() {
-  if (pollBusy) return; pollBusy = true;
+  if (pollBusy || performance.now() < pollHold) return; pollBusy = true;
   try {
     const r = await fetch(dl(LIVE + '/live.json'), { cache: 'no-store', credentials: 'same-origin' });
     if (r.ok) {
@@ -615,7 +879,7 @@ async function poll() {
       const now = performance.now();
       if (snap.seq !== G.seq) { G.seq = snap.seq; G.lastSeqAt = now; everSeen = true; intake(snap, now); watchLoad(snap); }
     }
-  } catch (e) { /* half-written or not there yet: next time */ }
+  } catch (e) { if (e instanceof TypeError) pollHold = performance.now() + 1000; /* network: back off; else half-written, next time */ }
   pollBusy = false;
   status();
 }
@@ -828,7 +1092,8 @@ function startDemo() {
     demo.vel[i] = mults;
     if (d.rec) { v.peaks = synthPeaks(99, 'voice'); }
   });
-  for (let i = 0; i < NV; i++) paintCard(i);
+  for (let i = 0; i < NV; i++) { V[i].k = KEYS.map((k) => DEF[k]); const w = V[i]; if (w.len) { w.k[KI.v_start] = w.ws / w.len; w.k[KI.v_end] = w.wl / w.len; w.k[KI.v_pitch] = Math.log2(Math.abs(w.spd) || 1); w.k[KI.v_reverse] = w.spd < 0 ? 1 : 0; w.k[KI.v_clock] = (w.pit || 0) / 12; w.k[KI.v_wear] = w.w || 0; } paintCard(i); }
+  paintInspector();
 }
 function demoTick(now) {
   const dt = demo.last ? Math.min(100, now - demo.last) : 0; demo.last = now;
@@ -865,11 +1130,11 @@ function demoCommand(key, value) {
   if (verb === 'tap' && v.len) v.s = v.s === 3 ? 2 : 3;
   else if (verb === 'mute') v.mu = v.mu ? 0 : 1;
   else if (verb === 'sel') { G.sel = i + 1; }
-  paintCard(i); cards.forEach((c, k) => c.el.classList.toggle('sel', G.sel === k + 1));
+  paintCard(i); cards.forEach((c, k) => c.el.classList.toggle('sel', G.sel === k + 1)); paintInspector();
 }
 
 /* ── start ─────────────────────────────────────────────────────────────── */
-buildFx(); buildCards(); readColors(); paintFx();
+buildFx(); buildCards(); buildInspector(); readColors(); paintFx();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { readColors(); fxEls.forEach((d) => { d.col = null; d.still = false; }); });
 if (ON_MOVE) {
   openWs();

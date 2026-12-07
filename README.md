@@ -253,7 +253,14 @@ muted, waiting for a beat or worn. Tempo and mode sit in the header.
   computer, or **Library** to pick one already on the Move (UserLibrary). Any format your browser can
   play (WAV, AIFF, MP3, FLAC, …) is converted to 44.1 kHz 16-bit stereo, cut to 45 s, saved to
   `UserLibrary/Loopex/Imports` and read into the loop. What was on the loop goes to **Undo**.
-- **Play/Stop, Mute**, and click a waveform to select that loop.
+- **Edit any loop from the page:** click a loop and its editor opens beside the grid, with a large waveform
+  and every knob of its loop pages. **Drag the edges** to set Start and the length, drag the middle to slide
+  the window (in SYNC it snaps to 1/16s; hold Alt for free); double-click to reset the window. Sliders for
+  Speed (tempo ratios in SYNC), Pitch, Volume, Pan, Direction, Filter, Reso, Sends, Saturate, Comp,
+  Wow/Flutter, Scatter, Seed, Wear, the EQ, Attack, Decay, and the four playheads (mode, speed, level, pan);
+  double-click a slider to reset it, **Reset** for the whole loop. Each change is the Move's own knob, on that
+  loop, and the Move's screen follows. Clicking a loop also selects it on the Move.
+- **Play/Stop, Mute** each loop.
 - **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
   by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
   the FX sequencer's step is shown when it runs.

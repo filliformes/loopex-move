@@ -350,6 +350,7 @@ const armedArr = new Array(NV).fill(false);
 let blinkOn = false, resumeRepaint = 0;
 /* SYNC (Sessions K8). Nothing snaps when the mode changes: values are only re-quantised when a knob
  * is next turned, so switching is always silent. */
+let webRevSeen = null;
 let syncOn = false, syncPendArr = new Array(16).fill(0), syncGrid = [0, 0], loopBars = '0.0';
 const SYNC_RATIOS = [0.25, 0.5, 2 / 3, 1, 1.5, 2, 4], SYNC_RNAMES = ['1/4x', '1/2x', '2/3x', '1x', '3/2x', '2x', '4x'];
 const END_BARS = [1 / 16, 1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 1, 2, 4, 8], END_NAMES = ['1/16', '1/8T', '1/8', '1/4T', '1/4', '1/2T', '1/2', '1 bar', '2 bars', '4 bars', '8 bars'];
@@ -1515,6 +1516,7 @@ globalThis.tick = function () {
     if (dynOn && !confirmDynFull && tickCount % 6 === 2 && gp('dynFull') === '1') {   /* parked on a full range: ask */
         if (menu !== 4) openMenu(4); confirmDynFull = true; popupWas = true; setMsg('all pads full'); dirty = true; }   /* opened by the sampler: its first detent answers */
     if (confirmDynFull && tickCount % 6 === 2 && gp('dynFull') === '0') { confirmDynFull = false; popupWas = false; setMsg('pad freed - Dynamic resumes'); dirty = true; }   /* a Sustain freed a pad */
+    if (tickCount % 15 === 7) { const r = gp('webRev'); if (r && r !== webRevSeen) { const first = webRevSeen === null; webRevSeen = r; if (!first) { needReload = true; menuReload = true; dirty = true; } } }   /* Loopex Live changed a knob */
     if (tickCount % 15 === 11) { const m = gp('syncMode'); if (m) { const on = (m === 'SYNC'); if (on !== syncOn) { syncOn = on; needReload = true; menuReload = true; dirty = true; pollGrid(); } } }
     if (tickCount % 15 === 4) { const dm = gp('dynMode'); if (dm) { const on = dm !== 'Off'; if (on) dynLast = dm; if (on !== dynOn) { dynOn = on; paintNav(); } } }
     if (tickCount % 15 === 9) { const m = parseFloat(gp('driftMix')); const on = !isNaN(m) && m > 0.1;

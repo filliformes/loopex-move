@@ -690,7 +690,7 @@ typedef struct {
     /* Loopex Live (the web page, 0.9.7). The page pings "webWatch" every couple of seconds; while it does,
      * the sio worker writes a small JSON snapshot + per-loop waveforms to LIVE_DIR ~10x a second (a tmpfs
      * behind a symlink, so no flash wear). "webLoad" asks the worker to read a WAV into a loop. */
-    long webSeen; int liveTick, liveOk; long liveSeq;
+    long webSeen; int liveTick, liveOk; long liveSeq; int webRev;   /* webRev: bumped by every page edit, so ui.js re-reads its knobs */
     char webLoadPath[256]; atomic_int webLoadVoice; int webLoadPlay, webLoadRes; long webLoadSeq;
     char webName[16][48]; int webNameLen[16];
     const int16_t *wvBuf[16]; int wvLen[16], wvState[16], wvAt[16], wvRev[16];
@@ -956,10 +956,10 @@ static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watch
         if((live && (changed || s->liveSeq-s->wvAt[i]>=5)) || (!live && changed)){
             s->wvBuf[i]=v->bufferL; s->wvLen[i]=v->loopLen; s->wvState[i]=st; s->wvAt[i]=(int)s->liveSeq;
             live_wave(s,i); } }
-    static char js[12288]; int p=0; struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    static char js[24576]; int p=0; struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
     #define LJ(...) do{ if(p<(int)sizeof js) p+=snprintf(js+p,sizeof js-(size_t)p,__VA_ARGS__); }while(0)
-    LJ("{\"t\":%lld,\"seq\":%ld,\"bpm\":%.2f,\"sync\":%d,\"beat\":%.4f,\"sel\":%d,\"dyn\":%d,\"io\":%d,\"ld\":[%ld,%d],\"v\":[",
-       (long long)ts.tv_sec*1000+ts.tv_nsec/1000000, s->liveSeq, s->bpm, s->sync, s->beatPos, s->selTrack, s->dynMode,
+    LJ("{\"rev\":%d,\"t\":%lld,\"seq\":%ld,\"bpm\":%.2f,\"sync\":%d,\"beat\":%.4f,\"sel\":%d,\"dyn\":%d,\"io\":%d,\"ld\":[%ld,%d],\"v\":[",
+       s->webRev, (long long)ts.tv_sec*1000+ts.tv_nsec/1000000, s->liveSeq, s->bpm, s->sync, s->beatPos, s->selTrack, s->dynMode,
        atomic_load(&s->sio.status), s->webLoadSeq, s->webLoadRes);
     for(int i=0;i<NUM_VOICES;i++){ Voice *v=&s->voice[i];
         int len=v->loopLen; double Ld=len>0?(double)len:1.0;
@@ -969,7 +969,14 @@ static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watch
            v->muted, v->armed, v->syncPend, (double)v->wear, v->wearAny, v->recBpm, s->wvRev[i]);
         for(int k=0;k<4;k++){ double ph=(k==0)?v->playPhase:v->ph[k].phase;
             while(ph<0)ph+=Ld; while(ph>=Ld)ph-=Ld;
-            LJ("%s[%d,%.5f]", k?",":"", k==0?1:v->ph[k].mode, ph/Ld); }
+            LJ("%s[%d,%.5f]", k?",":"", v->ph[k].mode, ph/Ld); }
+        /* every knob of the loop pages, in the page's KNOBS order */
+        LJ("],\"k\":[%.7f,%.7f,%.4f,%.4f,%.3f,%.3f,%.4f,%.3f,%.0f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f",
+           (double)v->loopStart,(double)v->loopEnd,(double)v->pitch,(double)v->clock,(double)v->volume,(double)v->pan,(double)v->filter,(double)v->djReso,
+           (double)v->reverse,(double)v->send,(double)v->sendB,(double)v->saturation,(double)v->comp,(double)v->wowFlutter,(double)v->scatter,(double)v->glitch,
+           (double)v->eqBass,(double)v->eqPresFreq,(double)v->eqPresAmt,(double)v->eqTreble,(double)v->tiltEQ,(double)v->ampAtk,(double)v->ampRel,(double)v->wear);
+        for(int k=0;k<4;k++) LJ(",%.4f",(double)v->ph[k].spd);
+        for(int k=1;k<4;k++) LJ(",%.3f,%.3f",(double)v->hVol[k],(double)v->hPan[k]);
         const char *nm=(s->webNameLen[i]>0 && s->webNameLen[i]==len) ? s->webName[i] : "";
         LJ("],\"nm\":\"");
         for(const char *c=nm;*c;c++) if(*c!='"'&&*c!='\\'&&(unsigned char)*c>=32) LJ("%c",*c);
@@ -3929,6 +3936,12 @@ static void set_param(void *inst, const char *key, const char *val) {
         return;
     }
     if(strcmp(key,"webWatch")==0){ s->webSeen=s->blockNo; return; }   /* Loopex Live is looking: keep the snapshot coming */
+    if(strcmp(key,"webSet")==0){   /* "N:v_key:value": a loop-page knob of loop N (1-16), through the knob's own setter */
+        int vi=atoi(val)-1; const char *c1=strchr(val,':'); const char *c2=c1?strchr(c1+1,':'):NULL;
+        if(vi<0||vi>=NUM_VOICES||!c2||c2-c1-1<3||c2-c1-1>=24||strncmp(c1+1,"v_",2)!=0) return;
+        char k2[24]; memcpy(k2,c1+1,(size_t)(c2-c1-1)); k2[c2-c1-1]=0;
+        int keep=s->selTrack; s->selTrack=vi+1; set_param(s,k2,c2+1); s->selTrack=keep;   /* the v_ setters act on the selected loop */
+        s->webRev++; return; }   /* Loopex Live is looking: keep the snapshot coming */
     if(strcmp(key,"webLoad")==0){   /* "N:P:/data/UserData/.../x.wav" - loop N (1-16), P = 1 play after loading */
         int vi=atoi(val)-1; const char *c1=strchr(val,':'); const char *c2=c1?strchr(c1+1,':'):NULL;
         if(vi<0||vi>=NUM_VOICES||!c2) return;
@@ -4335,6 +4348,7 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         int r=atomic_load(&s->waveRdy);
         if(r<0||s->waveOutTrack[r]!=si)return -1;                /* nothing for THIS loop yet: UI keeps its (cleared) state */
         memcpy(buf,s->waveOut[r],257); return 256; }
+    if(strcmp(key,"webRev")==0) return snprintf(buf,buf_len,"%d",s->webRev);   /* ui.js: the page changed a knob, re-read them */
     if(strcmp(key,"rui_poll")==0) return snprintf(buf,buf_len,"1:0:0:%d",(int)(s->bpm+0.5));   /* Remote UI tool feed: a constant rev, so the manager reads
                                                                      * "state" once per subscribe instead of every tick (Loopex Live has its own feed) */
     if(strcmp(key,"heads")==0){   /* "m,pos" x4 — pos 0..999 across the loop */

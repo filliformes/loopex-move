@@ -257,6 +257,11 @@ muted, waiting for a beat or worn. Tempo and mode sit in the header.
 - **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
   by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
   the FX sequencer's step is shown when it runs.
+- **Each effect has its own little scene**, a wireframe 3D object that animates while the effect plays: boxes
+  repeating for the Loops, a block cut into slabs for Chop, a grain cloud for Haze, lifting tiles for Mosaic,
+  plucked strings for Strum, a globe for Oct −, a helix for Glide, rising pyramids for Shimmer, a crystal for
+  Freeze, tape reels for Reverse… It moves faster with pressure and glows as the effect fades in (after
+  Roger Bacardit's movy-looper). Hover one to see it move.
 - **Open it from the Move** — connect the Move, then open
   `http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html`
   (or the **Loopex** panel in the Schwung Manager's Remote UI → *Open Loopex Live*). It must come from
@@ -558,6 +563,8 @@ license (see `overtake-shell/vendor/` and the file headers); the rest is inspira
   equaliser) in the 1.960.221 input unit. Bass and Treble corners and slopes are a least-squares
   fit to the response curves printed in the service manual (§1.7.2 / D 3/3), digitised off the
   plot; Mid follows the published Q = 1, 150 Hz–7 kHz, ±11 dB presence spec.
+- **Roger Bacardit's movy-looper** — the effect scenes in Loopex Live: a small wireframe 3D scene per
+  effect, hidden edges dotted, crosshairs in the corners. https://github.com/rogerbacardit/movy-looper
 - **Charles Vestal's MonkSynth** — the pressure marker: the knob a held pad's pressure drives shows
   its reachable range and a notch riding the live value. https://github.com/charlesvestal/schwung-monksynth
 - **Fairfield Circuitry Randy's Revenge** — the Ring effect's analog side: a sine or square carrier,

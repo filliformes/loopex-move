@@ -15,6 +15,11 @@
 - **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
   by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
   the FX sequencer's step is shown when it runs.
+- **Each effect has its own little scene**, a wireframe 3D object that animates while the effect plays: boxes
+  repeating for the Loops, a block cut into slabs for Chop, a grain cloud for Haze, lifting tiles for Mosaic,
+  plucked strings for Strum, a globe for Oct −, a helix for Glide, rising pyramids for Shimmer, a crystal for
+  Freeze, tape reels for Reverse… It moves faster with pressure and glows as the effect fades in (after
+  Roger Bacardit's movy-looper). Hover one to see it move.
 - **Open it from the Move:** `http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html`, or the Loopex panel in the Schwung Manager's Remote UI. Without a
   Move, the same page runs as a demo: https://filliformes.github.io/loopex-move/live/
 - **Free when nobody looks:** Loopex only writes the page's snapshot (to RAM, about ten times a second)

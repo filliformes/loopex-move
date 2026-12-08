@@ -37,7 +37,9 @@ enum {
     PFX_QUARTZ, PFX_PRISM,  /* dual-mode Hadamard 8-line FDN (Res / Essaim port, shared pool) */
     PFX_VEIL,               /* modulated Householder FDN (Phasma port, own pool) */
     PFX_RING,               /* ring modulator (Randy's Revenge x Radius), appended in 0.9.6 */
-    PFX_COUNT               /* = 30 (Off + 24 + Plate + Quartz + Prism + Veil + Ring) */
+    PFX_RESONATE,           /* keyed comb resonator (after dm-404 Resonator / Hyper-Reso), 0.9.7 */
+    PFX_AFTERIMAGE,         /* fanned multi-tap delay (after dm-404 Zan-Zou + the RE-201 heads), 0.9.7 */
+    PFX_COUNT               /* = 32 (Off + 24 + Plate + Quartz + Prism + Veil + Ring + Resonate + Afterimage) */
 };
 
 static const char *FX_NAMES[PFX_COUNT] = {
@@ -46,7 +48,7 @@ static const char *FX_NAMES[PFX_COUNT] = {
     "Doubler","Vibrato","Phaser","Tremolo","Pitch","Shift",
     "Cascade","Reels","Collage","Reverse","Space","Bloom",
     "Filter","Squash","Cassette","Broken","Interference","Halo",
-    "Plate","Quartz","Prism","Veil","Ring"
+    "Plate","Quartz","Prism","Veil","Ring","Resonate","Afterimage"
 };
 
 extern void *pfx_clouds_alloc(int fx_id, float sr);
@@ -92,6 +94,9 @@ typedef struct {
     void  *fdn;               /* Quartz/Prism FDN state (pfx_fdn_t*), alloc'd at create — one pool, both modes */
     void  *veil;              /* Veil Householder FDN state (pfx_veil_t*), alloc'd at create */
     float lvlDry, lvlWet, lvlGain;   /* Character-group level match (see pfx_process) */
+    /* host context, set before every block (pfx_set_context); survives nothing - a reset zeroes it */
+    float  root_midi;         /* Settings > Root, a MIDI note (Resonate's key); 0 = not set (C4) */
+    float  beat;              /* samples per beat in SYNC, 0 in ASYNC (Afterimage's grid) */
 } slot_dsp_t;
 
 typedef void (*fx_process_fn)(slot_dsp_t*, float*, float*, int,
@@ -1385,6 +1390,134 @@ static void fx_ring(slot_dsp_t *s, float *l, float *r, int n,
     }
 }
 
+/* RESONATE — a keyed comb resonator (Loopex 0.9.7), after the dm-404 Resonator and Hyper-Reso models
+ * (github.com/nickpetty/dm-404, MIT; reached through draperjames/esspee). Four tuned feedback combs per side
+ * ring on a chord built on Settings > Root, an octave down (Root C4 -> C3), so any loop sings in the key.
+ * Unlike Halo (a fixed chord on a free root, a pad that blooms), this one is tuned to the set and plays chords.
+ *  Amount: 0-0.5 brings the wet in (equal power) as the ring time grows (feedback 0.90 -> 0.975);
+ *          0.5-1 fully wet, ringing longer (-> 0.998), close to a frozen chord.
+ *  Macro:  the chord, eight steps: Octaves, Fifths, Major, Minor, Sus4, Maj7, Min7, Add9. Each comb glides
+ *          to its new pitch over ~20 ms (the read point moves), so turning sweeps instead of clicking.
+ *  Drift:  stereo spread - left and right detune apart (each side up to ~18 cents, more on the higher voices) -
+ *          and a slow wander of the detune and the brightness.
+ * The input gain sqrt(1-fb^2) keeps four uncorrelated combs at about the input's level (dm-404's CombGain);
+ * the level matcher in pfx_process does the rest, since a tonal input that hits a comb grows far more than
+ * noise does. Loop: fractional read -> one-pole damping (its group delay is subtracted from the period so
+ * the comb stays in tune) -> soft clip. A one-pole high-pass (~70 Hz) keeps the low combs from booming.
+ * State: comb buffers = dl_l/dl_r as 4 regions of RES_VLEN; i1 write index; ap_l/ap_r[0..3] smoothed periods;
+ * halo_lp_l/r[0..3] damping; z1l/z1r high-pass; f1/f2 drift walks; i2 set up. */
+#define RES_VLEN 4096
+static const int RES_CHORDS[8][4]={{0,12,24,36},{0,7,12,19},{0,4,7,12},{0,3,7,12},
+                                   {0,5,7,12},{0,4,7,11},{0,3,7,10},{0,2,7,14}};
+static void fx_resonate(slot_dsp_t *s, float *l, float *r, int n,
+                        float amount, float macro, float drift){
+    float A=clampf(amount,0.0f,1.0f), M=clampf(macro,0.0f,1.0f), D=clampf(drift,0.0f,1.0f);
+    float mix=(A<0.5f)? A*2.0f : 1.0f;
+    float gDry=cosf(mix*1.5707963f), gWet=sinf(mix*1.5707963f);
+    float fb=(A<0.5f)? 0.90f+A*0.15f : 0.975f+(A-0.5f)*0.046f;
+    float gin=sqrtf(fmaxf(1.0f-fb*fb,1e-4f))*0.8f;
+    int ch_i=(int)(M*7.999f); const int *chord=RES_CHORDS[ch_i];
+    float root=(s->root_midi>=12.0f? s->root_midi : 60.0f)-12.0f;
+    float hpc=1.0f-expf(-TWO_PI*70.0f/SR);
+    /* per-block targets (drift walks advance per block: slow, smooth) */
+    float wd=(D>0.0f)? wander(&s->f1,&s->seed,0.004f) : 0.0f;
+    float wb=(D>0.0f)? wander(&s->f2,&s->seed,0.003f) : 0.0f;
+    float bright=5500.0f*exp2f(wb*D*0.8f);                         /* +-0.8 octave wander */
+    float da=1.0f-expf(-TWO_PI*bright/SR);
+    float lpDelay=(1.0f-da)/da;                                    /* the one-pole's group delay at low f */
+    float tgt[2][4];
+    for(int v=0;v<4;v++){
+        float cents=D*(4.0f+3.0f*(float)v)*(1.0f+0.4f*wd);         /* per side, grows per voice: <= ~18 */
+        for(int c=0;c<2;c++){
+            float note=root+(float)chord[v]+(c? cents : -cents)*0.01f;
+            float per=SR/(440.0f*exp2f((note-69.0f)/12.0f))-lpDelay;
+            tgt[c][v]=clampf(per,2.0f,(float)RES_VLEN-4.0f);
+        }
+    }
+    if(!s->i2){ for(int v=0;v<4;v++){ s->ap_l[v]=tgt[0][v]; s->ap_r[v]=tgt[1][v]; } s->i2=1; }
+    const float gl=1.0f-expf(-1.0f/(0.02f*SR));                    /* ~20 ms retune glide */
+    for(int i=0;i<n;i++){
+        for(int c=0;c<2;c++){
+            float *buf=c? s->dl_r : s->dl_l, *per=c? s->ap_r : s->ap_l, *lp=c? s->halo_lp_r : s->halo_lp_l;
+            float x=(c? r : l)[i], wet=0.0f;
+            for(int v=0;v<4;v++){
+                per[v]+=gl*(tgt[c][v]-per[v]);
+                float *vb=buf+v*RES_VLEN;
+                float rp=(float)s->i1-per[v]; if(rp<0.0f) rp+=(float)RES_VLEN;
+                int i0=(int)rp; float fr=rp-(float)i0; int j=i0+1; if(j>=RES_VLEN) j=0;
+                float y=vb[i0]+(vb[j]-vb[i0])*fr;
+                lp[v]+=da*(y-lp[v])+DENORM;
+                vb[s->i1]=sb_tanh(x*gin+lp[v]*fb);
+                wet+=y;
+            }
+            float *h1=c? &s->z1r : &s->z1l;                          /* high-pass: x - lowpass(x) */
+            *h1+=hpc*(wet-*h1)+DENORM; wet-=*h1;
+            (c? r : l)[i]=x*gDry+sb_tanh(wet)*gWet;
+        }
+        if(++s->i1>=RES_VLEN) s->i1=0;
+    }
+}
+
+/* AFTERIMAGE — a fanned multi-tap delay (Loopex 0.9.7), after dm-404's Zan-Zou (four taps at quarters of the
+ * time, panned across the field) and the RE-201's head selector. Echoes fan outward instead of repeating in
+ * one place: tap 1 (T/4) sits near the middle, tap 4 (T) at the edge, alternating sides and fading a little.
+ * Truly stereo: each tap keeps its side information and pans its mid. The feedback comes from the last tap
+ * and CROSSES sides (left feeds right), so every pass mirrors the fan.
+ *  Amount: 0-0.4 the taps come in; 0.4-1 the feedback rises to 0.92 (warm 2-pole damping and the krautdrums
+ *          saturator in the loop, so a long tail darkens and stays bounded).
+ *  Macro:  the time T, 60 ms - 1.6 s (log). In SYNC it snaps to note values (1/16 .. 2 beats) of the tempo.
+ *          Changes glide, so a turn bends the echoes like a tape speed change.
+ *  Drift:  the heads wander - each tap's time walks on its own (up to +-5 %) and the fan slowly rotates -
+ *          then, above half, the taps also scatter into a wider, irregular pattern (RE-201 head combos).
+ * State: dl_l/dl_r the 2 s line, wp; f6 smoothed T; f1-f4 per-tap walks; f5 fan rotation phase; z1-z4 damping. */
+static void fx_afterimage(slot_dsp_t *s, float *l, float *r, int n,
+                          float amount, float macro, float drift){
+    float A=clampf(amount,0.0f,1.0f), M=clampf(macro,0.0f,1.0f), D=clampf(drift,0.0f,1.0f);
+    float wet=(A<0.4f)? A/0.4f : 1.0f;
+    float fb=(A>0.4f)? (A-0.4f)/0.6f*0.92f : 0.0f;
+    float T;
+    if(s->beat>1.0f){
+        static const float NB[8]={0.25f,1.0f/3.0f,0.5f,2.0f/3.0f,0.75f,1.0f,1.5f,2.0f};
+        T=s->beat*NB[(int)(M*7.999f)];
+        while(T>SR*1.6f) T*=0.5f;
+    } else T=SR*0.06f*powf(1.6f/0.06f,M);
+    if(s->f6<1.0f || s->f6>SR*1.7f) s->f6=T;
+    static const float TF[4]={0.25f,0.5f,0.75f,1.0f};
+    static const float PAN[4]={-0.3f,0.55f,-0.8f,1.0f};             /* widening, alternating */
+    static const float LVL[4]={0.80f,0.70f,0.60f,0.52f};
+    float scat=(D>0.5f)? (D-0.5f)*2.0f : 0.0f;
+    static const float SC[4]={0.13f,-0.09f,0.07f,0.0f};             /* irregular head spacing at full scatter */
+    float tf[4], cg[4], sg[4];
+    float *wk[4]={&s->f1,&s->f2,&s->f3,&s->f4};
+    s->f5+=(float)n*(0.03f+0.1f*D)/SR; if(s->f5>=1.0f) s->f5-=1.0f;
+    float rot=D*0.35f*sinf(s->f5*TWO_PI);
+    for(int k=0;k<4;k++){
+        float w=(D>0.0f)? wander(wk[k],&s->seed,0.01f) : 0.0f;
+        tf[k]=(TF[k]+SC[k]*scat)*(1.0f+0.05f*D*w);
+        float p=clampf(PAN[k]+rot*((k&1)?-1.0f:1.0f),-1.0f,1.0f);
+        float th=(p+1.0f)*0.7853982f;
+        cg[k]=cosf(th)*1.4142f*LVL[k]; sg[k]=sinf(th)*1.4142f*LVL[k];
+    }
+    const float lp=0.35f;
+    for(int i=0;i<n;i++){
+        s->f6+=0.0004f*(T-s->f6);
+        float oL=0.0f, oR=0.0f, lastL=0.0f, lastR=0.0f;
+        for(int k=0;k<4;k++){
+            float d=s->f6*tf[k]; if(d<1.0f) d=1.0f;
+            float xL=dlr(s->dl_l,s->wp,d), xR=dlr(s->dl_r,s->wp,d);
+            float mid=(xL+xR)*0.5f, side=(xL-xR)*0.5f;
+            oL+=mid*cg[k]+side*0.5f*LVL[k]; oR+=mid*sg[k]-side*0.5f*LVL[k];
+            if(k==3){ lastL=xL; lastR=xR; }
+        }
+        s->z1l+=lp*(lastR-s->z1l)+DENORM; s->z2l+=lp*(s->z1l-s->z2l)+DENORM;   /* crossed: R feeds L */
+        s->z1r+=lp*(lastL-s->z1r)+DENORM; s->z2r+=lp*(s->z1r-s->z2r)+DENORM;
+        float fL=delay_saturate(s->z2l*fb,1.4f,0.02f), fR=delay_saturate(s->z2r*fb,1.4f,0.02f);
+        s->dl_l[s->wp]=l[i]+fL; s->dl_r[s->wp]=r[i]+fR;
+        s->wp=(s->wp+1)%MAX_DELAY;
+        l[i]+=oL*wet*0.6f; r[i]+=oR*wet*0.6f;
+    }
+}
+
 static const palette_effect_t FX_TABLE[PFX_COUNT] = {
     [PFX_OFF]          = { fx_passthrough,   NULL },
     [PFX_DRIVE]        = { fx_drive,         NULL },
@@ -1416,6 +1549,8 @@ static const palette_effect_t FX_TABLE[PFX_COUNT] = {
     [PFX_PRISM]        = { fx_prism,         NULL },  /* same tank, frequency-dependent decay   */
     [PFX_VEIL]         = { fx_veil,          NULL },  /* Householder tank, modulated diffusers  */
     [PFX_RING]         = { fx_ring,          NULL },  /* Randy's Revenge x Radius ring modulator */
+    [PFX_RESONATE]     = { fx_resonate,      NULL },  /* keyed comb resonator (dm-404 Resonator)  */
+    [PFX_AFTERIMAGE]   = { fx_afterimage,    NULL },  /* fanned multi-tap delay (dm-404 Zan-Zou)  */
 };
 
 
@@ -1514,7 +1649,12 @@ void pfx_select(pfx_slot *s, int id){
  * extremes and line the four up with each other, not to flatten them to unity. */
 #define LVL_MATCH 0.75f
 static int pfx_is_character(int id){
-    return id==PFX_DRIVE||id==PFX_SWEETEN||id==PFX_FUZZ||id==PFX_HOWL||id==PFX_FOLD||id==PFX_SWELL;
+    return id==PFX_DRIVE||id==PFX_SWEETEN||id==PFX_FUZZ||id==PFX_HOWL||id==PFX_FOLD||id==PFX_SWELL
+        || id==PFX_RESONATE;   /* a tonal input that hits a comb grows far more than noise does */
+}
+void pfx_set_context(pfx_slot *s, float root_midi, float beat_samples){
+    if(!s) return;
+    s->dsp.root_midi = root_midi; s->dsp.beat = beat_samples;
 }
 void pfx_process(pfx_slot *s, float *l, float *r, int n,
                  float amount, float macro, float drift){

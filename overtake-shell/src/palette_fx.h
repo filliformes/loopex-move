@@ -1,10 +1,11 @@
 #ifndef PALETTE_FX_H
 #define PALETTE_FX_H
-#define PFX_NUM 30                       /* Off + 24 + Plate + Quartz + Prism + Veil + Ring */
-const char *pfx_name(int id);            /* id 0..29; "Off","Drive",...,"Plate","Quartz","Prism","Veil","Ring" */
+#define PFX_NUM 32                       /* Off + 24 + Plate + Quartz + Prism + Veil + Ring + Resonate + Afterimage */
+const char *pfx_name(int id);            /* id 0..31; "Off","Drive",...,"Plate","Quartz","Prism","Veil","Ring","Resonate","Afterimage" */
 typedef struct pfx_slot pfx_slot;        /* opaque per-bus state */
 pfx_slot *pfx_create(float sr);          /* allocs slot state incl delay lines + clouds pools; NULL on OOM. NOT audio-thread. */
 void pfx_destroy(pfx_slot *s);
 void pfx_select(pfx_slot *s, int id);    /* switch effect: reset state, lazy alloc/free clouds. NOT audio-thread (may alloc). */
 void pfx_process(pfx_slot *s, float *l, float *r, int n, float amount, float macro, float drift); /* audio-thread safe, in-place stereo float +-1; handles OFF(passthrough)/clouds/C effects */
+void pfx_set_context(pfx_slot *s, float root_midi, float beat_samples); /* per block, before pfx_process: Root (MIDI) for Resonate, samples per beat in SYNC (0 = ASYNC) for Afterimage */
 #endif

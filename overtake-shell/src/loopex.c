@@ -1726,7 +1726,14 @@ static inline double punch_beat(void){
  * sends are saved by name, and the PalFX punch knob is a position in THIS list (pfx_pos_id). */
 static const char *const PFX_ORDER[PFX_NUM]={"Off","Filter","Squash","Swell","Sweeten","Drive","Fuzz","Fold","Howl",
     "Tremolo","Vibrato","Doubler","Phaser","Pitch","Shift","Ring","Cassette","Interference","Broken",
+    "Cascade","Reels","Afterimage","Reverse","Collage","Space","Bloom","Halo","Resonate","Plate","Quartz","Prism","Veil"};
+/* 0.9.6's list (30 entries, state marker pfxo=1): its PalFX positions are re-placed by name on load. */
+static const char *const PFX_ORDER_096[30]={"Off","Filter","Squash","Swell","Sweeten","Drive","Fuzz","Fold","Howl",
+    "Tremolo","Vibrato","Doubler","Phaser","Pitch","Shift","Ring","Cassette","Interference","Broken",
     "Cascade","Reels","Reverse","Collage","Space","Bloom","Halo","Plate","Quartz","Prism","Veil"};
+static float pfx_pos_from_096(float v){ int p=(int)(v*29.0f+0.5f); if(p<0)p=0; if(p>29)p=29;
+    for(int q=0;q<PFX_NUM;q++) if(strcmp(PFX_ORDER[q],PFX_ORDER_096[p])==0) return (float)q/(float)(PFX_NUM-1);
+    return 0.0f; }
 static int pfxOrdId[PFX_NUM], pfxIdPos[PFX_NUM], pfxOrdReady, pfxRingId=-1;
 static void pfx_order_init(void){
     if(pfxOrdReady) return;
@@ -3784,6 +3791,8 @@ static void render_block(void *inst, int16_t *out_interleaved_lr, int frames) {
     }
     lcxl_leds(s);   /* mirror loop state to the LaunchControl XL LEDs (when MIDI Out is on) */
     /* Process the two Palette send buses over the whole block (result feeds the next block) */
+    { float bt=s->sync?(float)punch_beat():0.0f, rt=(float)s->rootNote;   /* Resonate's key, Afterimage's grid */
+      pfx_set_context(s->busA,rt,bt); pfx_set_context(s->busB,rt,bt); pfx_set_context(s->punchFx,rt,bt); }
     if(s->busA&&!atomic_load(&s->fxBusy[0])){ pfx_process(s->busA,s->sbufAL,s->sbufAR,frames,s->sendAM1,s->sendAM2,s->sendADrift);
         memcpy(s->sretAL,s->sbufAL,(size_t)frames*sizeof(float)); memcpy(s->sretAR,s->sbufAR,(size_t)frames*sizeof(float)); }
     else { memset(s->sretAL,0,(size_t)frames*sizeof(float)); memset(s->sretAR,0,(size_t)frames*sizeof(float)); }
@@ -3923,12 +3932,19 @@ static void set_param(void *inst, const char *key, const char *val) {
          * Now it is a position in PFX_ORDER over 30. Re-place the stored effect by identity - Veil stays Veil -
          * in the pad's own setting and in every FX-sequencer lock of that pad. (A 0.9.6 dev build wrote
          * pfxv=30: an engine id over 30.) */
-        if(!strstr(val,"pfxo=") && strstr(val,"pfx15=")){ float span=strstr(val,"pfxv=")?(float)(PFX_NUM-1):28.0f; char b[48];
+        if(!strstr(val,"pfxo=") && strstr(val,"pfx15=")){ float span=strstr(val,"pfxv=")?29.0f:28.0f; char b[48];
             #define PFX_REMAP(x) ({ int _id=(int)((x)*span+0.5f); if(_id<0)_id=0; if(_id>=PFX_NUM)_id=PFX_NUM-1; (float)pfxIdPos[_id]/(float)(PFX_NUM-1); })
             snprintf(b,sizeof b,"15:0:%.6f",(double)PFX_REMAP(s->punchParams[15][0])); set_param(inst,"pfx",b);
             for(int i=0;i<FXSEQ_STEPS;i++){ FxStep *st=&s->fx.st[i];
                 for(int k=0;k<st->n&&k<FXSEQ_MAXPADS;k++) if(st->pad[k]==15) st->lock[k][0]=PFX_REMAP(st->lock[k][0]); }
             #undef PFX_REMAP
+        }
+        /* 0.9.7 added Afterimage and Resonate inside the list: a 0.9.6 position (pfxo=1, over 29) is re-placed
+         * by name - Veil stays Veil - in the pad's setting and in every FX-sequencer lock of that pad. */
+        if(strstr(val,"pfxo=1") && strstr(val,"pfx15=")){ char b[48];
+            snprintf(b,sizeof b,"15:0:%.6f",(double)pfx_pos_from_096(s->punchParams[15][0])); set_param(inst,"pfx",b);
+            for(int i=0;i<FXSEQ_STEPS;i++){ FxStep *st=&s->fx.st[i];
+                for(int k=0;k<st->n&&k<FXSEQ_MAXPADS;k++) if(st->pad[k]==15) st->lock[k][0]=pfx_pos_from_096(st->lock[k][0]); }
         }
         if(!strstr(val,"inLowFreq=")){
             if(strstr(val,"v0.end="))   /* 0.9.1's End was a fraction of what was left after Start; now it is a length */
@@ -4488,7 +4504,7 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         #define WF(k,val) APP("%s=%.4f\n",k,(double)(val))
         #define WI(k,val) APP("%s=%d\n",k,(int)(val))
         #define WS(k,val) APP("%s=%s\n",k,(val))
-        WI("pfxo",1);   /* the PalFX knob is a position in PFX_ORDER (0.9.6); older states held an engine id over 29 */
+        WI("pfxo",2);   /* the PalFX knob is a position in PFX_ORDER over 31 (0.9.7); pfxo=1 was over 29 (0.9.6), none = an engine id */
         WF("globalSat",s->globalSat);WF("masterComp",s->masterComp);
         WI("masterLoCut",(int)s->masterLoCut);WI("masterHiCut",(int)s->masterHiCut);
         WI("preamp",(int)s->preamp);WI("overdubMode",(int)s->overdubMode);

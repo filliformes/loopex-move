@@ -76,7 +76,7 @@ Navigate with **Down** (next) and **Up** (previous).
   top an 8-second loop collapses in about a minute, in the middle in about twenty.
 
 ### Two send buses — the Palette engine
-Send A and B each select from **30 effects** (Off + 24 Palette effects + Ring + four reverbs), each
+Send A and B each select from **32 effects** (Off + 24 Palette effects + Ring, Afterimage, Resonate + four reverbs), each
 with Amount / Macro / Drift, listed like a pedalboard — shape, drive, move, bend, wear out, repeat,
 smear, then a room:
 
@@ -87,8 +87,8 @@ smear, then a room:
 | Modulation | Tremolo · Vibrato · Doubler · Phaser |
 | Pitch & frequency | Pitch · Shift · **Ring** |
 | Lo-fi | Cassette · Interference · Broken |
-| Delays | Cascade · Reels · Reverse · Collage |
-| Textures | Space · Bloom · Halo |
+| Delays | Cascade · Reels · **Afterimage** · Reverse · Collage |
+| Textures | Space · Bloom · Halo · **Resonate** |
 | Reverbs | **Plate** · **Quartz** · **Prism** · **Veil** |
 
 Plate, Quartz, Prism and Veil are proper reverbs, and the last three come from the standalone instruments:
@@ -109,6 +109,10 @@ from ring mod into an upward frequency shift, so slow settings phase and spin in
 trembling. **Drift** moves the carrier: a slow wander (first third), random semitone steps (middle),
 then an endless rising Shepard sweep. The right channel's carrier runs 90° ahead, so slow rates
 alternate left and right.
+
+**Resonate** (with Halo) is a comb resonator tuned to the set: four tuned strings per side ring on a chord built on **Settings → Root**, an octave down (Root C4 rings on C3), so any loop sings in the key. **Amount** brings it in as the ring grows, then (past half) rings longer, close to a frozen chord; **Macro** is the chord — Octaves, Fifths, Major, Minor, Sus4, Maj7, Min7, Add9 (shown by name) — and each string glides to its new note, so turning sweeps instead of clicking; **Drift** detunes left against right for width and lets the detune and the brightness wander. Halo blooms a fixed chord on a free root; Resonate plays chords in your key. After the dm-404 Resonator and Hyper-Reso models.
+
+**Afterimage** (with the delays) is a fanned multi-tap delay: four taps at a quarter, half, three quarters and the whole of the time, each further out to the side and a little quieter, alternating left and right, so an echo spreads across the field instead of repeating in one place; the feedback crosses sides, so every pass mirrors the fan. **Amount** brings the taps in, then (past 0.4) raises the feedback, darkened and saturated like tape; **Macro** is the time, 60 ms – 1.6 s (shown in ms), or in SYNC a note value of the tempo, 1/16 – 1/2 (shown by name), and turning it bends the echoes like a tape-speed change; **Drift** lets each head wander on its own and the fan sway, then scatters the taps into an irregular pattern. After the dm-404 Zan-Zou model and the RE-201's heads.
 
 Every effect is loudness-matched to the dry signal it replaces (the Character family used to sit
 many dB apart), and **switching effects morphs** — the outgoing one fades as the incoming one fades
@@ -518,6 +522,11 @@ license (see `overtake-shell/vendor/` and the file headers); the rest is inspira
 - **Dattorro plate** — Jon Dattorro, *Effect Design Part 1: Reverberator and Other Filters*,
   JAES 45(9), 1997. The Plate send effect at the paper's delay lengths.
   https://ccrma.stanford.edu/~dattorro/EffectDesignPart1.pdf
+- **dm-404** — nickpetty and contributors, MIT. Its Resonator / Hyper-Reso and Zan-Zou models are the
+  starting point of Resonate (the chord shapes, the comb gain that keeps four combs at the input's level, the
+  gliding retune) and Afterimage (taps at quarters of the time, panned across the field), rewritten for the
+  Palette engine and made truly stereo. Found through James Draper's Esspee module.
+  https://github.com/nickpetty/dm-404 · https://github.com/draperjames/esspee
 - **Schwung** — Charles Vestal and contributors. The Overtake framework, and the knob-page
   widgets (arc knobs, enum squares, buttons, header, bank bar, footer pills) are ported
   verbatim from its `render_page_movy.mjs`. https://github.com/charlesvestal/schwung

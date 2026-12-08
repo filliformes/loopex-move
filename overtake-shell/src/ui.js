@@ -154,7 +154,8 @@ function drawPressRange(ctx, kx, ky, a, b, live) {   /* KNOB_R is declared furth
     const [x, y] = at(live);
     ctx.fillRect(x - 1, y, 3, 1, 1); ctx.fillRect(x, y - 1, 1, 3, 1);
 }
-function punchDisp(i, j, v) { const e = punchEnum(i, j); if (e) return e.disp(e.fromVal(v)); if (j === 0) { const r = punchRateDisp(i, v); if (r) return r; } return Number(v).toFixed(2); }
+function punchDisp(i, j, v) { const e = punchEnum(i, j); if (e) return e.disp(e.fromVal(v));
+    if (i === 15 && j === 2) { const m = pfxMacroDisp(PFX_NAMES[Math.round(punchVals[15][0] * (PFX_NAMES.length - 1))], v); if (m) return m; } if (j === 0) { const r = punchRateDisp(i, v); if (r) return r; } return Number(v).toFixed(2); }
 let punchMode = false, punchActive = -1, punchTookMenu = false;   /* a knob turn pulled us out of a menu during this punch */
 const heldPunch = [];  /* currently-held punch pads (up to 4, in press order) */
 const punchLatched = new Array(NV).fill(false);  /* Shift+pad = latch on (hands-free) */
@@ -195,7 +196,17 @@ function punchLfoDisp(j, v) {
 const ROW_CCS = [MoveRow1, MoveRow2, MoveRow3, MoveRow4];   /* Track buttons 1..4 */
 const MENU_NAMES = ['Input', 'Perform', 'Send FX', 'Settings', 'Dynamic', 'Sessions', 'FX Seq', 'Drift'];
 const CHANCE_NAMES = ['Always','10%','20%','30%','40%','50%','60%','70%','80%','90%','LikeLast','P1 S1','P2 S1','S1 P1'];
-const PFX_NAMES = ['Off','Filter','Squash','Swell','Sweeten','Drive','Fuzz','Fold','Howl','Tremolo','Vibrato','Doubler','Phaser','Pitch','Shift','Ring','Cassette','Interference','Broken','Cascade','Reels','Reverse','Collage','Space','Bloom','Halo','Plate','Quartz','Prism','Veil'];   /* display order (0.9.6) - loopex.c PFX_ORDER must match */
+const PFX_NAMES = ['Off','Filter','Squash','Swell','Sweeten','Drive','Fuzz','Fold','Howl','Tremolo','Vibrato','Doubler','Phaser','Pitch','Shift','Ring','Cassette','Interference','Broken','Cascade','Reels','Afterimage','Reverse','Collage','Space','Bloom','Halo','Resonate','Plate','Quartz','Prism','Veil'];   /* display order (0.9.7) - loopex.c PFX_ORDER must match */
+/* Macro shown in words where it is a choice: Resonate's chord, Afterimage's time (palette_fx.c mirrors these) */
+const RES_CHORDS = ['Octaves','Fifths','Major','Minor','Sus4','Maj7','Min7','Add9'];
+const AFT_NOTES = ['1/16','1/8T','1/8','1/4T','1/8D','1/4','1/4D','1/2'];
+const NOTE_N = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function noteName(m) { m = Math.round(m); return NOTE_N[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); }   /* 60 = C4 */
+function pfxMacroDisp(fx, v) {
+    if (fx === 'Resonate') return RES_CHORDS[Math.max(0, Math.min(7, Math.floor(v * 7.999)))];
+    if (fx === 'Afterimage') return syncOn ? AFT_NOTES[Math.max(0, Math.min(7, Math.floor(v * 7.999)))] : Math.round(60 * Math.pow(1600 / 60, v)) + 'ms';
+    return null;
+}
 const PREAMP_NAMES = ['Tapeless','Clean','Cass1','Cass2','VHS1','VHS2','Reel15','Reel7','Reel3','4trk','Porta','Dub','Warp'];
 const MEQ_NAMES = ['Off','962','Air','SSL','Neve','Trident','Studer','API','Ampex','MPC','S950','SP12','Emu'];
 const MENU_DEFS = [
@@ -677,13 +688,13 @@ function menuKnob(k, delta) {
         if (menu === 6) delUsed = true;
         const step = d.step || Math.max(1, Math.round((d.hi - d.lo) * 0.02));
         const nv = Math.max(d.lo, Math.min(d.hi, Math.round(menuVals[k] + delta * step)));
-        menuVals[k] = nv; sp(d.k, String(nv)); lastKnobVal = String(nv);
+        menuVals[k] = nv; sp(d.k, String(nv)); lastKnobVal = d.k === 'rootNote' ? noteName(nv) : String(nv);
     } else {
         if (menu === 6) delUsed = true;
         const step = d.step || (d.hi - d.lo) * 0.006;   /* fine + continuous: no stepping on sound controls */
         let nv = clampf(menuVals[k] + delta * step, d.lo, d.hi);
         if (d.k === 'mClock' && (menuVals[k] - 0.5) * (nv - 0.5) < 0) nv = 0.5;   /* catch exact unity (1.00x) when crossing centre */
-        menuVals[k] = nv; sp(d.k, nv.toFixed(4)); lastKnobVal = (d.k === 'mClock' || d.dynU || (syncOn && (d.k === 'stStep' || d.k === 'driftRate'))) ? knobInfo(d, k)[1] : ((d.hi - d.lo > 4) ? String(Math.round(nv)) : nv.toFixed(2));
+        menuVals[k] = nv; sp(d.k, nv.toFixed(4)); lastKnobVal = (d.k === 'mClock' || d.dynU || d.k === 'sendAM2' || d.k === 'sendBM2' || (syncOn && (d.k === 'stStep' || d.k === 'driftRate'))) ? knobInfo(d, k)[1] : ((d.hi - d.lo > 4) ? String(Math.round(nv)) : nv.toFixed(2));
     }
     lastKnob = k; lastKnobLbl = d.lbl;
 }
@@ -698,7 +709,7 @@ function handleKnobTouch(d1) {
         else { const j = k - 4; lastKnobLbl = PUNCH_PARAMS[punchActive][j]; lastKnobVal = punchDisp(punchActive, j, punchVals[punchActive][j]); }
     } else if (menu >= 0 && curMenuDefs()) {
         const d = curMenuDefs()[k]; if (!d) return; lastKnobLbl = d.lbl;
-        lastKnobVal = d.local ? String(sessSlot) : d.trig ? '(fire)' : (d.opts ? d.opts[Math.round(menuVals[k])] : (d.int ? String(Math.round(menuVals[k])) : Number(menuVals[k]).toFixed(2)));
+        lastKnobVal = d.local ? String(sessSlot) : d.trig ? '(fire)' : (d.opts ? d.opts[Math.round(menuVals[k])] : (d.k === 'rootNote' ? noteName(menuVals[k]) : d.int ? String(Math.round(menuVals[k])) : Number(menuVals[k]).toFixed(2)));
     } else if (menu < 0) {
         const d = PAGES[page()][k]; if (!d) return; lastKnobLbl = d.lbl;
         lastKnobVal = knobInfo(d, k)[1];
@@ -1072,6 +1083,8 @@ function knobInfo(d, i) {
     }
     if (d.e2) return [raw > 0.5 ? 1 : 0, d.e2[raw > 0.5 ? 1 : 0]];
     const f = (raw - d.lo) / ((d.hi - d.lo) || 1);
+    if (d.k === 'rootNote') return [isFinite(f) ? f : 0, noteName(raw)];
+    if (inMenu && (d.k === 'sendAM2' || d.k === 'sendBM2')) { const m = pfxMacroDisp(PFX_NAMES[Math.round(menuVals[i - 2]) || 0], raw); if (m) return [f, m]; }
     if (d.k === 'mClock') {
         const semis = (raw - 0.5) * 48;   /* +-24 st */
         if (clkMusic) { let sn = MCLK_SEMI_UI[0]; for (const v of MCLK_SEMI_UI) if (Math.abs(v - semis) < Math.abs(sn - semis)) sn = v;

@@ -32,6 +32,20 @@
 - **Free when nobody looks:** Loopex only writes the page's snapshot (to RAM, about ten times a second)
   while a page is open.
 
+### Two new Palette effects (sends and the PalFX punch pad)
+- **Resonate** (Textures) — tuned strings that ring on a chord in your key: Settings → Root, an octave down.
+  **Amount** is the ring (past half it rings longer, close to a frozen chord), **Macro** the chord (Octaves,
+  Fifths, Major, Minor, Sus4, Maj7, Min7, Add9, shown by name; the strings glide to their new notes), **Drift**
+  the stereo detune with a slow wander of tuning and brightness. Halo blooms a fixed chord on a free root;
+  Resonate plays chords in your key.
+- **Afterimage** (Delays) — a fanned multi-tap delay: four taps at quarters of the time, each further out to the
+  side, alternating left and right, with the feedback crossing sides so every pass mirrors the fan. **Amount**
+  brings the taps in, then the tape-darkened feedback; **Macro** is the time (60 ms – 1.6 s, or 1/16 – 1/2 in
+  SYNC, shown in ms or by note); **Drift** lets the heads wander, then scatters them.
+- Both after the open-source dm-404 models (Resonator / Hyper-Reso, Zan-Zou), found through James Draper's
+  Esspee, rewritten for the Palette engine. The Palette now has **32** entries; sets saved with 0.9.6 keep
+  their PalFX effect (re-placed by name, FX-sequencer locks included).
+
 ## v0.9.6 — 2026-10-06
 
 A new Palette effect, **Ring**; pad pressure drawn on the knob it moves; the Palette list in a

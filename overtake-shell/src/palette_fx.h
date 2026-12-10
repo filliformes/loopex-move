@@ -1,7 +1,7 @@
 #ifndef PALETTE_FX_H
 #define PALETTE_FX_H
-#define PFX_NUM 32                       /* Off + 24 + Plate + Quartz + Prism + Veil + Ring + Resonate + Afterimage */
-const char *pfx_name(int id);            /* id 0..31; "Off","Drive",...,"Plate","Quartz","Prism","Veil","Ring","Resonate","Afterimage" */
+#define PFX_NUM 33                       /* Off + 24 + Plate + Quartz + Prism + Veil + Ring + Resonate + Afterimage + Tunnel */
+const char *pfx_name(int id);            /* id 0..32; "Off","Drive",...,"Plate","Quartz","Prism","Veil","Ring","Resonate","Afterimage","Tunnel" */
 typedef struct pfx_slot pfx_slot;        /* opaque per-bus state */
 pfx_slot *pfx_create(float sr);          /* allocs slot state incl delay lines + clouds pools; NULL on OOM. NOT audio-thread. */
 void pfx_destroy(pfx_slot *s);

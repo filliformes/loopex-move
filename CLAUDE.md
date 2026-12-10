@@ -67,10 +67,10 @@ FXSEQ_STEPS 16             NUM_SLOTS 64      MF_NVOICE 12    DRIFT_N 4
   crossfade to dry across ±0.08 of centre and **the engine swap is deferred until the wet blend
   reaches ~0** (`djWet`/`djWetTgt`) → pop-free at any sweep speed.
 - **Palette sends** — two buses, `Off` + 24 effects + 4 reverbs (Plate/Quartz/Prism/Veil) + Ring (0.9.6) +
-  Resonate + Afterimage (0.9.7) = `PFX_COUNT` 32. Engine ids are appended (Resonate 30, Afterimage 31); they get
+  Resonate + Afterimage + Tunnel (0.9.7) = `PFX_COUNT` 33. Engine ids are appended (Resonate 30, Afterimage 31, Tunnel 32); they get
   the host's Root and SYNC beat through `pfx_set_context` before every block. **Display order** (0.9.7) is `PFX_ORDER` in loopex.c (mirrored by ui.js `PFX_NAMES` and the
   sendA/BType chain_params options); engine ids are unchanged. Sends save by name; the PalFX knob is a
-  POSITION in PFX_ORDER (`pfx_pos_id`), state marker `pfxo=2` (over 31); `pfxo=1` (0.9.6, over 29) is re-placed by name via `PFX_ORDER_096`, older states by id; block-processed, 1-block latency; effect swaps go through the worker and
+  POSITION in PFX_ORDER (`pfx_pos_id`), state marker `pfxo=3` (over 32); `pfxo=1` (0.9.6, over 29) and `pfxo=2` (a dev build, over 31) are re-placed by name via `PFX_ORDER_096` / `PFX_ORDER_097A` (`pfx_pos_from`), older states by id; block-processed, 1-block latency; effect swaps go through the worker and
   **morph** (outgoing fades as incoming fades in); every effect is level-matched to its dry.
 - **Punch-in FX** — 16 pads, **per-sample, zero-latency, up to 5 in series** over a 2 s ring.
   Stretch/Freeze is a 4-grain wander-wash (randomised lengths + backward wander + per-grain
@@ -139,6 +139,10 @@ FXSEQ_STEPS 16             NUM_SLOTS 64      MF_NVOICE 12    DRIFT_N 4
   (in ~15 ms, out ~65 ms), Chop/Mosaic continuous, Strum humanised + probabilistic octave. Dynamic keeps a
   separate SYNC Size (`dynSizeS`, default 1 bar); Free captures are rounded + enter on the bar;
   Sustain in bars. Switching to ASYNC flushes pending starts and closes a take waiting for its bar.
+- **Attack memory** (0.9.7, after Terrarium): every punch slot runs `punch_onset` on what enters its ring
+  (fast 1/50 ms vs slow 150/600 ms followers, 90 ms deaf + re-arm) and keeps the last `PUNCH_ONS` attacks as
+  write counts (`wc`, `onAt`). Strum latches the newest at each 4-stroke cycle (`stAt`) and starts strokes on
+  it with a pluck window (`gShp`=1: 4 ms rise, half-cosine fall); no usable attack = the old running read.
   UI: values re-quantise only when turned; Speed/head speeds on ratios, Start 1/16, End note lengths
   (`v_grid`), header bars.beats (`v_bars`), beat lines on the waveform, pads blink while pending, and
   taps poll instead of predicting the next state.
@@ -288,7 +292,7 @@ overtake-shell/
   module.json              Overtake manifest (id / capabilities / version)
   src/
     loopex.c               the engine: voices, playheads, punch FX, Stumble, Drift, sessions, master
-    palette_fx.c/.h        Palette send engine (Off + 24 effects + 4 reverbs + Ring + Resonate + Afterimage)
+    palette_fx.c/.h        Palette send engine (Off + 24 effects + 4 reverbs + Ring + Resonate + Afterimage + Tunnel)
     fx_clouds.cc           Clouds-based Space / Bloom (C++)
     pitch_shift.cc         Signalsmith Stretch wrapper (per-loop Pitch)
     warps_data.c           Warps wavetables (Fold / Shift)
@@ -337,6 +341,6 @@ Any user-visible change must land in **all** of these before it's finished:
    existing CSS classes, no new dependencies.
 4. **`CLAUDE.md`** (this file) — if the architecture, params, surface or constraints moved.
 
-Counts must agree across all four (e.g. **24 Palette effects + 4 reverbs + Ring + Resonate + Afterimage = 32 incl. Off**, **32** Chop patterns,
+Counts must agree across all four (e.g. **24 Palette effects + 4 reverbs + Ring + Resonate + Afterimage + Tunnel = 33 incl. Off**, **32** Chop patterns,
 **64** session slots, **5** loop pages, **13** tape models, **13** Character voicings). Push the
 docs with the code, and add the release to `docs/CHANGELOG.md`.

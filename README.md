@@ -76,7 +76,7 @@ Navigate with **Down** (next) and **Up** (previous).
   top an 8-second loop collapses in about a minute, in the middle in about twenty.
 
 ### Two send buses — the Palette engine
-Send A and B each select from **32 effects** (Off + 24 Palette effects + Ring, Afterimage, Resonate + four reverbs), each
+Send A and B each select from **33 effects** (Off + 24 Palette effects + Ring, Afterimage, Resonate, Tunnel + four reverbs), each
 with Amount / Macro / Drift, listed like a pedalboard — shape, drive, move, bend, wear out, repeat,
 smear, then a room:
 
@@ -87,7 +87,7 @@ smear, then a room:
 | Modulation | Tremolo · Vibrato · Doubler · Phaser |
 | Pitch & frequency | Pitch · Shift · **Ring** |
 | Lo-fi | Cassette · Interference · Broken |
-| Delays | Cascade · Reels · **Afterimage** · Reverse · Collage |
+| Delays | Cascade · Reels · **Afterimage** · Reverse · Collage · **Tunnel** |
 | Textures | Space · Bloom · Halo · **Resonate** |
 | Reverbs | **Plate** · **Quartz** · **Prism** · **Veil** |
 
@@ -114,6 +114,8 @@ alternate left and right.
 
 **Afterimage** (with the delays) is a fanned multi-tap delay: four taps at a quarter, half, three quarters and the whole of the time, each further out to the side and a little quieter, alternating left and right, so an echo spreads across the field instead of repeating in one place; the feedback crosses sides, so every pass mirrors the fan. **Amount** brings the taps in, then (past 0.4) raises the feedback, darkened and saturated like tape; **Macro** is the time, 60 ms – 1.6 s (shown in ms), or in SYNC a note value of the tempo, 1/16 – 1/2 (shown by name), and turning it bends the echoes like a tape-speed change; **Drift** lets each head wander on its own and the fan sway, then scatters the taps into an irregular pattern. After the dm-404 Zan-Zou model and the RE-201's heads.
 
+**Tunnel** (with the delays) turns each note into a drone: every attack it hears is copied — the body of the note, just after the hit — and played as a micro loop that rings on and slowly dies away, darkening as it goes. Three drones take the attacks in turn, so a phrase leaves a trail of held notes; a pad or a drone with no attacks still feeds it, every second and a half once the drones have faded. **Amount** brings the drones in as they ring longer (0.4 → 3 s), then (past half) fully wet, ringing up to 22 s; **Macro** is the loop, 10 ms (a buzzing tone: the note held as a pitch) to 200 ms (a stuttering hold of the note), shown in ms; **Drift** makes the loop breathe and gives each new drone its own few cents of detune and its own place in the stereo field. After the TUNNEL effect of Terrarium.
+
 Every effect is loudness-matched to the dry signal it replaces (the Character family used to sit
 many dB apart), and **switching effects morphs** — the outgoing one fades as the incoming one fades
 in — so sweeping through the list never clicks. The PalFX punch pad behaves the same way.
@@ -126,6 +128,7 @@ Sixteen momentary effects over a 2-second capture ring, in four families —
 Macro / Drift, default Veil; pressure pushes Amount, or on Ring sweeps Macro) — **up to 5 stacked in series**. Slice effects auto-pan in
 sync with their rate, and every slot loudness-matches its wet to the dry it replaces. The grain
 effects draw on a 16-grain pool with voice stealing and window-power normalisation.
+**Strum** plays the last note you played: it listens for attacks, and each cycle of four strokes starts on the newest one, with a pluck-shaped stroke so every stroke begins on the hit (a pad or a drone with no attacks keeps the running read). After the STRUM effect of Terrarium.
 **Oct+, Oct−, Shimmer and Chop are spread to stereo by a microshifter**, the same widener
 Stretch and Freeze use.
 Hold a pad to apply; **knobs 5–8 edit the held effect's four parameters** live, and
@@ -527,6 +530,10 @@ license (see `overtake-shell/vendor/` and the file headers); the rest is inspira
   gliding retune) and Afterimage (taps at quarters of the time, panned across the field), rewritten for the
   Palette engine and made truly stereo. Found through James Draper's Esspee module.
   https://github.com/nickpetty/dm-404 · https://github.com/draperjames/esspee
+- **Terrarium** — Stephane Schmitz, GPL-3.0. Its attack memory (the last attacks heard, from a fast and a
+  slow envelope follower) is where Strum's strokes now start, and its TUNNEL effect is the idea behind
+  Tunnel (a drone looped from each attack); both rewritten for Loopex.
+  https://github.com/eldontyrellcorp/mpc-plugin-terrarium
 - **Schwung** — Charles Vestal and contributors. The Overtake framework, and the knob-page
   widgets (arc knobs, enum squares, buttons, header, bank bar, footer pills) are ported
   verbatim from its `render_page_movy.mjs`. https://github.com/charlesvestal/schwung

@@ -39,7 +39,8 @@ enum {
     PFX_RING,               /* ring modulator (Randy's Revenge x Radius), appended in 0.9.6 */
     PFX_RESONATE,           /* keyed comb resonator (after dm-404 Resonator / Hyper-Reso), 0.9.7 */
     PFX_AFTERIMAGE,         /* fanned multi-tap delay (after dm-404 Zan-Zou + the RE-201 heads), 0.9.7 */
-    PFX_COUNT               /* = 32 (Off + 24 + Plate + Quartz + Prism + Veil + Ring + Resonate + Afterimage) */
+    PFX_TUNNEL,             /* a drone from a micro-loop of each attack (after Terrarium's TUNNEL), 0.9.7 */
+    PFX_COUNT               /* = 33 (Off + 24 + Plate + Quartz + Prism + Veil + Ring + Resonate + Afterimage + Tunnel) */
 };
 
 static const char *FX_NAMES[PFX_COUNT] = {
@@ -48,7 +49,7 @@ static const char *FX_NAMES[PFX_COUNT] = {
     "Doubler","Vibrato","Phaser","Tremolo","Pitch","Shift",
     "Cascade","Reels","Collage","Reverse","Space","Bloom",
     "Filter","Squash","Cassette","Broken","Interference","Halo",
-    "Plate","Quartz","Prism","Veil","Ring","Resonate","Afterimage"
+    "Plate","Quartz","Prism","Veil","Ring","Resonate","Afterimage","Tunnel"
 };
 
 extern void *pfx_clouds_alloc(int fx_id, float sr);
@@ -97,6 +98,11 @@ typedef struct {
     /* host context, set before every block (pfx_set_context); survives nothing - a reset zeroes it */
     float  root_midi;         /* Settings > Root, a MIDI note (Resonate's key); 0 = not set (C4) */
     float  beat;              /* samples per beat in SYNC, 0 in ASYNC (Afterimage's grid) */
+    /* Tunnel: three drones, each a copy of the sound just after an attack, looped by two overlapping grains */
+    struct { float gain, lev, lpl, lpr, sp, gl, gr, fade; int on, waiting, cl, clock, lsMax, vi, age[2], len[2]; long from; } tun[3];
+    long   tun_wc;            /* samples written to Tunnel's ring */
+    float  tun_f, tun_s;      /* attack followers: fast, slow */
+    int    tun_ref, tun_next, tun_since;   /* refractory (-1 = waiting to re-arm), next drone, samples since a capture */
 } slot_dsp_t;
 
 typedef void (*fx_process_fn)(slot_dsp_t*, float*, float*, int,
@@ -1518,6 +1524,100 @@ static void fx_afterimage(slot_dsp_t *s, float *l, float *r, int n,
     }
 }
 
+/* TUNNEL - a drone from each attack (Loopex 0.9.7), after the TUNNEL effect of Terrarium (Stephane Schmitz, GPL-3.0;
+ * the idea, rewritten here). Every attack heard is copied - the sound 30 ms after it, the body of the note - into one
+ * of three drones, which plays the first stretch of that copy as a micro loop: two Hann grains a loop apart, so the
+ * loop never clicks at its seam. A drone darkens as it dies away; the next attacks take the drones in turn. Sound
+ * without attacks (a pad, a drone) still feeds it: after 1.5 s with no attack, once every drone has fallen well
+ * below what is sounding now, it captures that.
+ *  Amount: 0-0.5 brings the wet in (equal power) as the drones ring longer (0.4 -> 3 s);
+ *          0.5-1 fully wet, ringing up to 22 s.
+ *  Macro:  the loop, 10 ms (a buzzing tone: the note held as a pitch) .. 200 ms (a stuttering hold of the note).
+ *  Drift:  the loop breathes (shrinks and comes back, slowly, by up to 45 %), each new drone is detuned a few
+ *          cents its own way and placed across the stereo field.
+ * Buffers: dl_l/dl_r hold the input ring (TUN_RING) then the three copies (TUN_CL each). */
+#define TUN_RING 32768
+#define TUN_CL   18432
+static void tun_capture(slot_dsp_t *s, long from, float D, float ls){
+    int k=s->tun_next; s->tun_next=(k+1)%3;
+    int cl=(int)(2.0f*ls*1.03f)+64; if(cl>TUN_CL) cl=TUN_CL;
+    s->tun[k].waiting=1; s->tun[k].from=from; s->tun[k].cl=cl;
+    s->tun[k].lsMax=(int)((float)(cl-64)/(2.0f*1.03f));
+    s->tun[k].fade=(s->tun[k].on && s->tun[k].gain>0.0005f)? 1.0f : 0.0f;   /* a sounding drone fades out first */
+    float det=(frand(&s->seed)*2.0f-1.0f)*D*12.0f;                           /* cents */
+    s->tun[k].sp=exp2f(det/1200.0f);
+    float pan=(frand(&s->seed)*2.0f-1.0f)*D*0.8f;
+    s->tun[k].gl=pan>0.0f? 1.0f-pan : 1.0f; s->tun[k].gr=pan<0.0f? 1.0f+pan : 1.0f;
+    s->tun_since=0;
+}
+static void fx_tunnel(slot_dsp_t *s, float *l, float *r, int n,
+                      float amount, float macro, float drift){
+    float A=clampf(amount,0.0f,1.0f), M=clampf(macro,0.0f,1.0f), D=clampf(drift,0.0f,1.0f);
+    float mix=(A<0.5f)? A*2.0f : 1.0f;
+    float gDry=cosf(mix*1.5707963f), gWet=sinf(mix*1.5707963f);
+    float T=(A<0.5f)? 0.4f*exp2f(A*2.0f*2.9f) : 3.0f*exp2f((A-0.5f)*2.0f*2.87f);   /* 0.4 .. 3 .. 22 s */
+    float dec=powf(0.001f,1.0f/(T*SR));
+    float lsBase=441.0f*exp2f(M*4.32f);                                         /* 10 .. 200 ms */
+    s->f1+=0.13f/SR*(float)n*(1.0f+0.5f*wander(&s->f2,&s->seed,0.01f)); if(s->f1>=1.0f) s->f1-=1.0f;
+    float ls=lsBase*(1.0f-0.45f*D*(0.5f+0.5f*sinf(TWO_PI*s->f1)));
+    float *ringL=s->dl_l, *ringR=s->dl_r, lcs[3];
+    for(int k=0;k<3;k++) lcs[k]=1.0f-expf(-TWO_PI*(1200.0f+14000.0f*s->tun[k].gain)/SR);   /* darker as it dies away */
+    for(int i=0;i<n;i++){
+        float xl=l[i], xr=r[i];
+        long w=s->tun_wc;
+        ringL[w&(TUN_RING-1)]=xl; ringR[w&(TUN_RING-1)]=xr;
+        s->tun_wc=++w;
+        /* attacks: fast 1 ms up / 50 ms down against slow 150 / 600 ms; 90 ms deaf, then re-armed once fallen back */
+        float x=fabsf(xl), y=fabsf(xr); if(y>x) x=y;
+        s->tun_f+=(x>s->tun_f? 0.0224f : 4.5e-4f)*(x-s->tun_f)+DENORM;
+        s->tun_s+=(x>s->tun_s? 1.5e-4f : 3.8e-5f)*(x-s->tun_s)+DENORM;
+        s->tun_since++;
+        if(s->tun_ref>0){ if(--s->tun_ref==0) s->tun_ref=-1; }
+        else if(s->tun_ref<0){ if(s->tun_f<1.25f*s->tun_s) s->tun_ref=0; }
+        else if(s->tun_f>0.010f && s->tun_f>1.6f*s->tun_s+0.002f){
+            tun_capture(s,w+(long)(0.03f*SR),D,ls); s->tun_ref=(int)(0.09f*SR); }
+        if(s->tun_since>(int)(1.5f*SR) && s->tun_s>0.008f){                       /* no attack: hold what sounds */
+            int quiet=1; for(int k=0;k<3;k++) if(s->tun[k].waiting||(s->tun[k].on&&s->tun[k].gain*s->tun[k].lev>0.25f*s->tun_s)) quiet=0;
+            if(quiet){ int cl=(int)(2.0f*ls*1.03f)+64; if(cl>TUN_CL) cl=TUN_CL; tun_capture(s,w-cl,D,ls); }
+            else s->tun_since=0;
+        }
+        float wl=0.0f, wr=0.0f;
+        for(int k=0;k<3;k++){
+            __typeof__(s->tun[0]) *d=&s->tun[k];
+            float *cL=s->dl_l+TUN_RING+k*TUN_CL, *cR=s->dl_r+TUN_RING+k*TUN_CL;
+            if(d->waiting){
+                if(d->fade>0.0f){ d->fade*=0.995f; if(d->fade<1e-4f){ d->fade=0.0f; d->on=0; } }
+                if(d->fade==0.0f && w>=d->from+(long)d->cl){             /* the ring has it: copy, start */
+                    float sa=0.0f;
+                    for(int j=0;j<d->cl;j++){ long q=(d->from+j)&(TUN_RING-1); cL[j]=ringL[q]; cR[j]=ringR[q]; sa+=fabsf(cL[j])+fabsf(cR[j]); }
+                    d->lev=sa/(2.0f*(float)d->cl);                         /* its level, so a held sound can tell it faded */
+                    d->waiting=0; d->on=1; d->gain=1.0f; d->clock=1<<30; d->vi=0;
+                    d->age[0]=d->age[1]=d->len[0]=d->len[1]=0; d->lpl=d->lpr=0.0f;
+                }
+            }
+            if(!d->on) continue;
+            float g=d->gain*(d->waiting? d->fade : 1.0f);
+            if(!d->waiting){ d->gain*=dec; if(d->gain<0.0005f){ d->on=0; continue; } }
+            int L=(int)ls; if(L>d->lsMax) L=d->lsMax; if(L<64) L=64;
+            if(++d->clock>=L){ d->clock=0; d->vi^=1; d->age[d->vi]=0; d->len[d->vi]=2*L; }   /* a new grain each loop */
+            float ol=0.0f, or_=0.0f;
+            for(int v=0;v<2;v++){
+                if(d->age[v]>=d->len[v]) continue;
+                float ph=(float)d->age[v]/(float)d->len[v], win=0.5f-0.5f*cosf(TWO_PI*ph);
+                float rp=(float)d->age[v]*d->sp; int i0=(int)rp; float fr=rp-(float)i0; int i1=i0+1;
+                if(i1>=d->cl) i1=d->cl-1; if(i0>=d->cl) i0=d->cl-1;
+                ol+=(cL[i0]+(cL[i1]-cL[i0])*fr)*win; or_+=(cR[i0]+(cR[i1]-cR[i0])*fr)*win;
+                d->age[v]++;
+            }
+            float lc=lcs[k];
+            d->lpl+=lc*(ol-d->lpl)+DENORM; d->lpr+=lc*(or_-d->lpr)+DENORM;
+            wl+=d->lpl*g*d->gl; wr+=d->lpr*g*d->gr;
+        }
+        l[i]=xl*gDry+sb_tanh(wl*0.7f)*gWet;
+        r[i]=xr*gDry+sb_tanh(wr*0.7f)*gWet;
+    }
+}
+
 static const palette_effect_t FX_TABLE[PFX_COUNT] = {
     [PFX_OFF]          = { fx_passthrough,   NULL },
     [PFX_DRIVE]        = { fx_drive,         NULL },
@@ -1551,6 +1651,7 @@ static const palette_effect_t FX_TABLE[PFX_COUNT] = {
     [PFX_RING]         = { fx_ring,          NULL },  /* Randy's Revenge x Radius ring modulator */
     [PFX_RESONATE]     = { fx_resonate,      NULL },  /* keyed comb resonator (dm-404 Resonator)  */
     [PFX_AFTERIMAGE]   = { fx_afterimage,    NULL },  /* fanned multi-tap delay (dm-404 Zan-Zou)  */
+    [PFX_TUNNEL]       = { fx_tunnel,        NULL },  /* attack drones (after Terrarium's TUNNEL) */
 };
 
 

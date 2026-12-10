@@ -559,6 +559,7 @@ typedef struct {
  * PM_STRETCH does NOT use it: it drives slots 0-3 with its own respawn and
  * weighted-average logic (the wander-wash), and must stay exactly 4 deep. */
 #define PUNCH_GRAINS 16
+#define PUNCH_ONS 8
 typedef struct {
     int idx;                                   /* effect 0..15, or -1 = empty */
     double env; int releasing;                 /* click-free fade-in / fade-out on press/release */
@@ -572,6 +573,7 @@ typedef struct {
     /* granular pool (Haze / Mosaic / Smear / Strum / Stretch share it) */
     double gPos[PUNCH_GRAINS],gAge[PUNCH_GRAINS],gDur[PUNCH_GRAINS],gRate[PUNCH_GRAINS];
     double gGl[PUNCH_GRAINS],gGr[PUNCH_GRAINS]; int gAct[PUNCH_GRAINS];
+    unsigned char gShp[PUNCH_GRAINS];          /* 0 Hann · 1 pluck: 4 ms rise, half-cosine fall (a Strum stroke on an attack) */
     double gSched, stGrid; uint32_t gRng; int gIdx, gPrime;   /* gPrime: first grain fires now + a mid-window one */
     /* glide: per-repeat rate ramp; chop: onset slice + pattern */
     double glRate; int glCycle; int chopStep, chopIdx;
@@ -586,6 +588,10 @@ typedef struct {
     float shL[SHBUF], shR[SHBUF]; int shW, shFill; double shR1, shFbL, shFbR;
     float shDcXL, shDcYL, shDcXR, shDcYR;   /* DC blocker in the Shimmer regen loop */
     float dblBuf[1024]; int dblW, dblHold; double dblPh; float dblGain;   /* shared stereo microshifter */
+    /* Attack memory (after Terrarium's onset list): a fast / slow envelope pair on what enters the ring;
+     * the last PUNCH_ONS attacks are kept as write counts (wc = samples written). Strum anchors its
+     * strokes on them, so each stroke starts on a note instead of wherever the ring happens to be. */
+    long wc, onAt[PUNCH_ONS], stAt; float onF, onS; int onRef, onN, onHead;
 } PunchSlot;
 
 typedef struct {
@@ -986,8 +992,10 @@ static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watch
     for(int e=0;e<NUM_PUNCH;e++){ double env=0.0, pr=(double)s->punchPress[e]; int rel=0;
         for(int k=0;k<NUM_PSLOTS;k++){ const PunchSlot *ps=&s->pslot[k]; if(ps->idx==e){ if(ps->env>env){ env=ps->env; pr=ps->pressSm; rel=ps->releasing; } } }
         const float *P=s->punchParams[e];
-        LJ("%s{\"a\":%.3f,\"r\":%d,\"pr\":%.3f,\"k\":[%.3f,%.3f,%.3f,%.3f],\"u\":%d,\"q\":%d}", e?",":"", env, rel, pr,
-           (double)P[0],(double)P[1],(double)P[2],(double)P[3], (int)s->fx.userHeld[e], (int)s->fx.seqHeld[e]); }
+        const float *Q=s->punchLfo[e];
+        LJ("%s{\"a\":%.3f,\"r\":%d,\"pr\":%.3f,\"k\":[%.3f,%.3f,%.3f,%.3f],\"l\":[%.3f,%.3f,%.3f,%.3f],\"u\":%d,\"q\":%d}", e?",":"", env, rel, pr,
+           (double)P[0],(double)P[1],(double)P[2],(double)P[3], (double)Q[0],(double)Q[1],(double)Q[2],(double)Q[3],
+           (int)s->fx.userHeld[e], (int)s->fx.seqHeld[e]); }
     LJ("],\"pfx\":\"%s\",\"fx\":[%d,%d,%d]}", pfx_name(s->punchFxId), s->fx.run, s->fx.pos, s->fx.len);
     #undef LJ
     if(p<(int)sizeof js) live_write("live.json",js,(size_t)p);
@@ -1726,13 +1734,17 @@ static inline double punch_beat(void){
  * sends are saved by name, and the PalFX punch knob is a position in THIS list (pfx_pos_id). */
 static const char *const PFX_ORDER[PFX_NUM]={"Off","Filter","Squash","Swell","Sweeten","Drive","Fuzz","Fold","Howl",
     "Tremolo","Vibrato","Doubler","Phaser","Pitch","Shift","Ring","Cassette","Interference","Broken",
-    "Cascade","Reels","Afterimage","Reverse","Collage","Space","Bloom","Halo","Resonate","Plate","Quartz","Prism","Veil"};
-/* 0.9.6's list (30 entries, state marker pfxo=1): its PalFX positions are re-placed by name on load. */
+    "Cascade","Reels","Afterimage","Reverse","Collage","Tunnel","Space","Bloom","Halo","Resonate","Plate","Quartz","Prism","Veil"};
+/* Older lists: a stored PalFX position is re-placed by name on load. 0.9.6 (30 entries, state marker pfxo=1),
+ * and a 0.9.7 dev build before Tunnel (32 entries, pfxo=2). */
 static const char *const PFX_ORDER_096[30]={"Off","Filter","Squash","Swell","Sweeten","Drive","Fuzz","Fold","Howl",
     "Tremolo","Vibrato","Doubler","Phaser","Pitch","Shift","Ring","Cassette","Interference","Broken",
     "Cascade","Reels","Reverse","Collage","Space","Bloom","Halo","Plate","Quartz","Prism","Veil"};
-static float pfx_pos_from_096(float v){ int p=(int)(v*29.0f+0.5f); if(p<0)p=0; if(p>29)p=29;
-    for(int q=0;q<PFX_NUM;q++) if(strcmp(PFX_ORDER[q],PFX_ORDER_096[p])==0) return (float)q/(float)(PFX_NUM-1);
+static const char *const PFX_ORDER_097A[32]={"Off","Filter","Squash","Swell","Sweeten","Drive","Fuzz","Fold","Howl",
+    "Tremolo","Vibrato","Doubler","Phaser","Pitch","Shift","Ring","Cassette","Interference","Broken",
+    "Cascade","Reels","Afterimage","Reverse","Collage","Space","Bloom","Halo","Resonate","Plate","Quartz","Prism","Veil"};
+static float pfx_pos_from(float v, const char *const *list, int cnt){ int p=(int)(v*(float)(cnt-1)+0.5f); if(p<0)p=0; if(p>cnt-1)p=cnt-1;
+    for(int q=0;q<PFX_NUM;q++) if(strcmp(PFX_ORDER[q],list[p])==0) return (float)q/(float)(PFX_NUM-1);
     return 0.0f; }
 static int pfxOrdId[PFX_NUM], pfxIdPos[PFX_NUM], pfxOrdReady, pfxRingId=-1;
 static void pfx_order_init(void){
@@ -1831,6 +1843,22 @@ static void punch_slot_retune(loopex_t *s, PunchSlot *ps, int idx){
     if(ps->gridWait>0) return;   /* not armed yet: it cuts the new length on the grid line */
     /* the ring is frozen while a slice mech holds, so w is still the capture end: end-anchored re-cut */
     if(d->mech!=PM_CHOP){ int st=(((int)ps->w-(int)sl)%PUNCH_BUF+PUNCH_BUF)%PUNCH_BUF; ps->sliceStartT=(double)st; }
+}
+/* One sample into a slot's ring: track attacks. Fast follower 1 ms up / 50 ms down, slow 150 / 600 ms;
+ * an attack = fast well above slow (and above a floor), then 90 ms deaf and re-armed only once the fast
+ * one has fallen back near the slow one (no double hit on a long attack). Stored 8 ms early: the follower
+ * reports a soft note 3-6 ms late, and a pluck-shaped stroke spends its first 4 ms rising. */
+static inline void punch_onset(PunchSlot *ps, double xl, double xr){
+    float x=(float)fabs(xl), y=(float)fabs(xr); if(y>x)x=y;
+    ps->onF+=(x>ps->onF?0.0224f:4.5e-4f)*(x-ps->onF);
+    ps->onS+=(x>ps->onS?1.5e-4f:3.8e-5f)*(x-ps->onS);
+    if(ps->onF<1e-12f)ps->onF=0.0f; if(ps->onS<1e-12f)ps->onS=0.0f;   /* no denormal tails */
+    ps->wc++;
+    if(ps->onRef>0){ if(--ps->onRef==0)ps->onRef=-1; return; }
+    if(ps->onRef<0){ if(ps->onF<1.25f*ps->onS)ps->onRef=0; else return; }   /* re-arm once the hit has fallen back */
+    if(ps->onF>0.010f && ps->onF>1.6f*ps->onS+0.002f){
+        ps->onHead=(ps->onHead+PUNCH_ONS-1)%PUNCH_ONS; ps->onAt[ps->onHead]=ps->wc-353;
+        if(ps->onN<PUNCH_ONS)ps->onN++; ps->onRef=(int)(0.09*SR); }
 }
 /* Slice mechs and a frozen Stretch read a snapshot: the ring stops writing while they
  * hold, so a loop held longer than the 2 s ring is never overwritten under the head. */
@@ -1936,13 +1964,15 @@ static inline int punch_grain(PunchSlot *ps, double pos, double dur, double rate
             if(w>worst){ worst=w; k=i; } } }
     if(k<0)k=0;
     ps->gAct[k]=1; ps->gAge[k]=0.0; ps->gDur[k]=dur; ps->gRate[k]=rate; ps->gPos[k]=pos;
-    ps->gGl[k]=0.5*(1.0-pan); ps->gGr[k]=0.5*(1.0+pan); return k;
+    ps->gGl[k]=0.5*(1.0-pan); ps->gGr[k]=0.5*(1.0+pan); ps->gShp[k]=0; return k;
 }
 /* Sum the active grains (Hann windows). */
 static inline void punch_grains_out(PunchSlot *ps, double *sl, double *sr){
     double l=0.0,r=0.0, wsq=0.0;
     for(int i=0;i<PUNCH_GRAINS;i++){ if(!ps->gAct[i])continue; double wph=ps->gAge[i]/ps->gDur[i]; if(wph>=1.0){ps->gAct[i]=0;continue;}
-        double win=0.5-0.5*cos(TWOPI*wph), rp=ps->gPos[i]+ps->gAge[i]*ps->gRate[i];
+        double win, rp=ps->gPos[i]+ps->gAge[i]*ps->gRate[i];
+        if(ps->gShp[i]){ double a=ps->gAge[i]*(1.0/176.0); win=(a<1.0?a:1.0)*(0.5+0.5*cos(M_PI*wph)); }
+        else win=0.5-0.5*cos(TWOPI*wph);
         l+=(double)ring_read(ps->ringL,rp)*win*ps->gGl[i];
         r+=(double)ring_read(ps->ringR,rp)*win*ps->gGr[i];
         wsq+=win*win; ps->gAge[i]+=1.0; }
@@ -2091,11 +2121,19 @@ static inline void punch_slot_process(loopex_t *s, PunchSlot *ps, int n, double 
                    if(PRND(ps->gRng)<oc) semis+=((double)P[1]>=0.5)?12.0:-12.0; }
             double rate=pow(2.0,semis/12.0);
             double pos=(double)ps->w-ivl*2.0-200.0; if(rate>1.0) pos-=ivl*rate;   /* faster reads need more room */
-            { double tr=ivl*1.6*(rate>1.0?rate:1.0), minB=tr+64.0, maxB=(double)PUNCH_BUF-tr-256.0-ivl*0.8*rate;   /* inside the ring and behind w - */
-              if(maxB<minB)maxB=minB; double bk=(double)ps->w-pos;                                              /* a SYNC 1/4 stroke asked 2 beats back */
+            double tr=ivl*1.6*(rate>1.0?rate:1.0), minB=tr+64.0, maxB=(double)PUNCH_BUF-tr-256.0-ivl*0.8*rate;   /* inside the ring and behind w - */
+            if(maxB<minB)maxB=minB;                                                                              /* a SYNC 1/4 stroke asked 2 beats back */
+            /* Each cycle of four strokes latches the newest attack in the ring and strums THAT note, with a
+             * pluck-shaped window so the stroke starts on the hit. An attack still too close to the head for
+             * this stroke's read (long or fast strokes) waits - the cycle's later strokes pick it up as it
+             * ages; one older than the ring can hold, or none at all (pads, drones), keeps the running read. */
+            if(k==0) ps->stAt=(ps->onN>0)?ps->onAt[ps->onHead]:-1;
+            int onNote=0;
+            if(ps->stAt>=0){ double bk=(double)(ps->wc-ps->stAt); if(bk>=minB&&bk<=maxB){ pos=(double)ps->w-bk; onNote=1; } }
+            { double bk=(double)ps->w-pos;
               if(bk>maxB)pos=(double)ps->w-maxB; else if(bk<minB)pos=(double)ps->w-minB; }
             double pan=-0.7+(double)k/3.0*1.4;
-            punch_grain(ps,pos,ivl*1.6,rate,pan); ps->gIdx++;
+            { int gi=punch_grain(ps,pos,ivl*1.6,rate,pan); if(onNote)ps->gShp[gi]=1; } ps->gIdx++;
             if(ps->gPrime){ ps->gPrime=0; int gi=punch_grain(ps,pos-ivl*0.8*rate,ivl*1.6,rate,pan); if(gi>=0)ps->gAge[gi]=ivl*0.8; } }
         double sl,sr; punch_grains_out(ps,&sl,&sr);
         if(toneOn){ sl=bq_L(&ps->toneFilt,sl); sr=bq_R(&ps->toneFilt,sr); }
@@ -3712,9 +3750,9 @@ static void render_block(void *inst, int16_t *out_interleaved_lr, int frames) {
         /* Punch-in FX: up to 4 slots in series, each with its own capture ring */
         { double xl=mixL,xr=mixR;
           for(int si=0;si<NUM_PSLOTS;si++){ PunchSlot *ps=&s->pslot[si];
-              if(ps->idx<0){ ps->ringL[ps->w]=(float)xl; ps->ringR[ps->w]=(float)xr; }   /* idle: cache the chain signal at this slot (no engage boundary) */
+              if(ps->idx<0){ ps->ringL[ps->w]=(float)xl; ps->ringR[ps->w]=(float)xr; punch_onset(ps,xl,xr); }   /* idle: cache the chain signal at this slot (no engage boundary) */
               else { int hold=punch_holds_ring(s,ps);
-                  if(!hold){ ps->ringL[ps->w]=(float)xl; ps->ringR[ps->w]=(float)xr; }         /* active: capture chain input */
+                  if(!hold){ ps->ringL[ps->w]=(float)xl; ps->ringR[ps->w]=(float)xr; punch_onset(ps,xl,xr); }         /* active: capture chain input */
                   ps->inL=xl; ps->inR=xr;   /* live input: SYNC waits play it until the grid line */
                   double wl,wr; punch_slot_process(s,ps,n,&wl,&wr);
                   /* Loudness match: windowed grains, gated hits and slice fades all lose level
@@ -3939,18 +3977,24 @@ static void set_param(void *inst, const char *key, const char *val) {
                 for(int k=0;k<st->n&&k<FXSEQ_MAXPADS;k++) if(st->pad[k]==15) st->lock[k][0]=PFX_REMAP(st->lock[k][0]); }
             #undef PFX_REMAP
         }
-        /* 0.9.7 added Afterimage and Resonate inside the list: a 0.9.6 position (pfxo=1, over 29) is re-placed
-         * by name - Veil stays Veil - in the pad's setting and in every FX-sequencer lock of that pad. */
-        if(strstr(val,"pfxo=1") && strstr(val,"pfx15=")){ char b[48];
-            snprintf(b,sizeof b,"15:0:%.6f",(double)pfx_pos_from_096(s->punchParams[15][0])); set_param(inst,"pfx",b);
+        /* 0.9.7 added Afterimage, Resonate and Tunnel inside the list: a 0.9.6 position (pfxo=1, over 29) or a
+         * dev build's (pfxo=2, over 31) is re-placed by name - Veil stays Veil - in the pad's setting and in
+         * every FX-sequencer lock of that pad. */
+        { const char *const *ol=strstr(val,"pfxo=1")?PFX_ORDER_096:(strstr(val,"pfxo=2")?PFX_ORDER_097A:NULL);
+          int oc=strstr(val,"pfxo=1")?30:32;
+          if(ol && strstr(val,"pfx15=")){ char b[48];
+            snprintf(b,sizeof b,"15:0:%.6f",(double)pfx_pos_from(s->punchParams[15][0],ol,oc)); set_param(inst,"pfx",b);
             for(int i=0;i<FXSEQ_STEPS;i++){ FxStep *st=&s->fx.st[i];
-                for(int k=0;k<st->n&&k<FXSEQ_MAXPADS;k++) if(st->pad[k]==15) st->lock[k][0]=pfx_pos_from_096(st->lock[k][0]); }
-        }
+                for(int k=0;k<st->n&&k<FXSEQ_MAXPADS;k++) if(st->pad[k]==15) st->lock[k][0]=pfx_pos_from(st->lock[k][0],ol,oc); } } }
         if(!strstr(val,"inLowFreq=")){
             if(strstr(val,"v0.end="))   /* 0.9.1's End was a fraction of what was left after Start; now it is a length */
                 for(int i=0;i<NUM_VOICES;i++){ Voice *vv=&s->voice[i]; vv->loopEnd=lb_clampf(vv->loopEnd*(1.0f-vv->loopStart),0,1); } }
         return;
     }
+    /* Loopex Live edits a punch effect: "i:j:v" for knob j (webPfx) or LFO param j (webPfl). Same setters as the
+     * Move's knobs; webRev tells ui.js to re-read its punch mirrors, or its next pad press would push stale values. */
+    if(strcmp(key,"webPfx")==0){ set_param(inst,"pfx",val); s->webRev++; return; }
+    if(strcmp(key,"webPfl")==0){ set_param(inst,"pflfo",val); s->webRev++; return; }
     if(strcmp(key,"webWatch")==0){ s->webSeen=s->blockNo; return; }   /* Loopex Live is looking: keep the snapshot coming */
     if(strcmp(key,"webSet")==0){   /* "N:v_key:value": a loop-page knob of loop N (1-16), through the knob's own setter */
         int vi=atoi(val)-1; const char *c1=strchr(val,':'); const char *c2=c1?strchr(c1+1,':'):NULL;
@@ -4504,7 +4548,7 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         #define WF(k,val) APP("%s=%.4f\n",k,(double)(val))
         #define WI(k,val) APP("%s=%d\n",k,(int)(val))
         #define WS(k,val) APP("%s=%s\n",k,(val))
-        WI("pfxo",2);   /* the PalFX knob is a position in PFX_ORDER over 31 (0.9.7); pfxo=1 was over 29 (0.9.6), none = an engine id */
+        WI("pfxo",3);   /* the PalFX knob is a position in PFX_ORDER over 32 (0.9.7); pfxo=2 was over 31 (dev), 1 over 29 (0.9.6), none = an engine id */
         WF("globalSat",s->globalSat);WF("masterComp",s->masterComp);
         WI("masterLoCut",(int)s->masterLoCut);WI("masterHiCut",(int)s->masterHiCut);
         WI("preamp",(int)s->preamp);WI("overdubMode",(int)s->overdubMode);

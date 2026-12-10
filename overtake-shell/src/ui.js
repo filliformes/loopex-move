@@ -196,8 +196,8 @@ function punchLfoDisp(j, v) {
 const ROW_CCS = [MoveRow1, MoveRow2, MoveRow3, MoveRow4];   /* Track buttons 1..4 */
 const MENU_NAMES = ['Input', 'Perform', 'Send FX', 'Settings', 'Dynamic', 'Sessions', 'FX Seq', 'Drift'];
 const CHANCE_NAMES = ['Always','10%','20%','30%','40%','50%','60%','70%','80%','90%','LikeLast','P1 S1','P2 S1','S1 P1'];
-const PFX_NAMES = ['Off','Filter','Squash','Swell','Sweeten','Drive','Fuzz','Fold','Howl','Tremolo','Vibrato','Doubler','Phaser','Pitch','Shift','Ring','Cassette','Interference','Broken','Cascade','Reels','Afterimage','Reverse','Collage','Space','Bloom','Halo','Resonate','Plate','Quartz','Prism','Veil'];   /* display order (0.9.7) - loopex.c PFX_ORDER must match */
-/* Macro shown in words where it is a choice: Resonate's chord, Afterimage's time (palette_fx.c mirrors these) */
+const PFX_NAMES = ['Off','Filter','Squash','Swell','Sweeten','Drive','Fuzz','Fold','Howl','Tremolo','Vibrato','Doubler','Phaser','Pitch','Shift','Ring','Cassette','Interference','Broken','Cascade','Reels','Afterimage','Reverse','Collage','Tunnel','Space','Bloom','Halo','Resonate','Plate','Quartz','Prism','Veil'];   /* display order (0.9.7) - loopex.c PFX_ORDER must match */
+/* Macro shown in words where it is a choice: Resonate's chord, Afterimage's time, Tunnel's loop (palette_fx.c mirrors these) */
 const RES_CHORDS = ['Octaves','Fifths','Major','Minor','Sus4','Maj7','Min7','Add9'];
 const AFT_NOTES = ['1/16','1/8T','1/8','1/4T','1/8D','1/4','1/4D','1/2'];
 const NOTE_N = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
@@ -205,6 +205,7 @@ function noteName(m) { m = Math.round(m); return NOTE_N[((m % 12) + 12) % 12] + 
 function pfxMacroDisp(fx, v) {
     if (fx === 'Resonate') return RES_CHORDS[Math.max(0, Math.min(7, Math.floor(v * 7.999)))];
     if (fx === 'Afterimage') return syncOn ? AFT_NOTES[Math.max(0, Math.min(7, Math.floor(v * 7.999)))] : Math.round(60 * Math.pow(1600 / 60, v)) + 'ms';
+    if (fx === 'Tunnel') return Math.round(10 * Math.pow(2, v * 4.32)) + 'ms';
     return null;
 }
 const PREAMP_NAMES = ['Tapeless','Clean','Cass1','Cass2','VHS1','VHS2','Reel15','Reel7','Reel3','4trk','Porta','Dub','Warp'];
@@ -293,6 +294,12 @@ function parseStepMirror(i, r) {
     for (let k = 1; k < parts.length; k++) { const kv = parts[k].split(':'); const vals = (kv[1] || '').split(',').map(Number);
         m.pads.push(parseInt(kv[0]) || 0); m.locks.push([vals[0] || 0, vals[1] || 0, vals[2] || 0, vals[3] || 0]); m.press.push(vals[4] || 0); }
     m.n = m.pads.length;
+}
+function reloadPunchVals() {   /* Loopex Live changed a punch knob or LFO: re-read the values, latches untouched */
+    for (let i = 0; i < 16; i++) {
+        const a = gp('pfxq' + i); if (a) { const v = a.split(',').map(Number); if (v.length === 4 && v.every(x => !isNaN(x))) punchVals[i] = v; }
+        const b = gp('pflq' + i); if (b) { const v = b.split(',').map(Number); if (v.length === 4 && v.every(x => !isNaN(x))) punchLfo[i] = v; }
+    }
 }
 function reloadPunchMirrors() {   /* pull the loaded punch params/LFO back into the UI mirrors */
     for (let i = 0; i < 16; i++) {
@@ -1529,7 +1536,7 @@ globalThis.tick = function () {
     if (dynOn && !confirmDynFull && tickCount % 6 === 2 && gp('dynFull') === '1') {   /* parked on a full range: ask */
         if (menu !== 4) openMenu(4); confirmDynFull = true; popupWas = true; setMsg('all pads full'); dirty = true; }   /* opened by the sampler: its first detent answers */
     if (confirmDynFull && tickCount % 6 === 2 && gp('dynFull') === '0') { confirmDynFull = false; popupWas = false; setMsg('pad freed - Dynamic resumes'); dirty = true; }   /* a Sustain freed a pad */
-    if (tickCount % 15 === 7) { const r = gp('webRev'); if (r && r !== webRevSeen) { const first = webRevSeen === null; webRevSeen = r; if (!first) { needReload = true; menuReload = true; dirty = true; } } }   /* Loopex Live changed a knob */
+    if (tickCount % 15 === 7) { const r = gp('webRev'); if (r && r !== webRevSeen) { const first = webRevSeen === null; webRevSeen = r; if (!first) { reloadPunchVals(); needReload = true; menuReload = true; dirty = true; } } }   /* Loopex Live changed a knob */
     if (tickCount % 15 === 11) { const m = gp('syncMode'); if (m) { const on = (m === 'SYNC'); if (on !== syncOn) { syncOn = on; needReload = true; menuReload = true; dirty = true; pollGrid(); } } }
     if (tickCount % 15 === 4) { const dm = gp('dynMode'); if (dm) { const on = dm !== 'Off'; if (on) dynLast = dm; if (on !== dynOn) { dynOn = on; paintNav(); } } }
     if (tickCount % 15 === 9) { const m = parseFloat(gp('driftMix')); const on = !isNaN(m) && m > 0.1;

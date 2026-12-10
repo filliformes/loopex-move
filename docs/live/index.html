@@ -60,9 +60,14 @@ header { position: sticky; top: 0; z-index: 5; display: flex; align-items: cente
 .notice code { font-family: var(--mono); font-size: 12px; color: var(--ink); background: var(--panel2); padding: 1px 5px; border-radius: 4px; user-select: all; }
 .notice.err { border-color: color-mix(in srgb, var(--rec) 50%, var(--line)); }
 
-main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; padding: 14px 18px 28px; }
-@media (max-width: 1100px) { main { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px)  { main { grid-template-columns: 1fr; padding: 12px; } header { padding: 10px 12px; } }
+/* ── the Move's pad grid: loops on the left half, punch FX on the right, 4 x 4 each, the bottom row first ── */
+#pads { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 10px 18px 0; }
+.half { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+main#grid, .fxgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 1100px) { #pads { grid-template-columns: 1fr; } }
+@media (max-width: 560px)  { main#grid, .fxgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } #pads { padding: 10px 12px 0; } header { padding: 10px 12px; } }
+.h-hint { font-size: 12px; color: var(--dim); white-space: nowrap; }
+@media (max-width: 1300px) { .h-hint { display: none; } }
 
 .slot { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 9px 10px 8px;
   display: flex; flex-direction: column; gap: 6px; min-width: 0; transition: border-color .15s; }
@@ -79,27 +84,40 @@ main { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12p
 .name.empty { color: var(--faint); font-weight: 400; }
 .tag { font-family: var(--mono); font-size: 10.5px; padding: 0 5px; border-radius: 4px; border: 1px solid var(--line); color: var(--dim); flex: none; }
 .tag.mute { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 40%, var(--line)); }
+.top .ic { flex: none; width: 22px; height: 20px; padding: 0; display: inline-grid; place-items: center; border-radius: 6px; background: transparent; border-color: transparent; color: var(--dim); }
+.top .ic svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.top .ic:hover:not(:disabled) { color: var(--ink); border-color: var(--line2); background: var(--panel2); }
+.top .ic.clr:hover:not(:disabled) { color: var(--rec); }
+.top .ic.clr.armed { color: #fff; background: var(--rec); border-color: var(--rec); }
 .tag.wear { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 40%, var(--line)); }
 canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; background: var(--bg2); cursor: pointer; }
 .meta { display: flex; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
 .meta b { color: var(--ink); font-weight: 600; }
 .meta .sp { flex: 1; }
+.meta .pos { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* the length gives way first */
+.meta .spd, .meta .pit { flex: none; }
+@container (max-width: 300px) { .meta { gap: 6px; } }
+@container (max-width: 200px) { .meta { gap: 4px; font-size: 10px !important; } }
 .acts { display: flex; gap: 5px; }
 .acts button { padding: 2px 8px; font-size: 12px; }
 .acts .grow { flex: 1; }
+.acts .lib svg, .acts .load svg { display: none; width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: -2px; }
+.slot { container-type: inline-size; }
+/* a loaded loop adds Play + Mute: on a narrow card Library and Load become icons (their names stay in the tooltip) */
+@container (max-width: 300px) {
+  .acts:has(> .mute:not([hidden])) .lt { display: none; }
+  .acts:has(> .mute:not([hidden])) .lib svg, .acts:has(> .mute:not([hidden])) .load svg { display: inline; }
+  .acts:has(> .mute:not([hidden])) .lib, .acts:has(> .mute:not([hidden])) .load { padding-left: 7px; padding-right: 7px; }
+}
 .prog { position: absolute; left: 10px; right: 10px; bottom: 4px; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .slot .msg { position: absolute; inset: 34px 10px auto; text-align: center; font-size: 12px; color: var(--ink);
   background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 6px; border-radius: 6px; pointer-events: none; }
 .slot .msg.err { color: var(--rec); }
 
-#punch { margin: 14px 18px 0; }
 .sec-h { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 12px; color: var(--dim); font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .sec-h b { color: var(--ink); letter-spacing: .08em; }
 .sec-h .seq { text-transform: none; letter-spacing: 0; }
-.fxgrid { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 8px; }
-@media (max-width: 1100px) { .fxgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 420px)  { .fxgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .fx { --c: var(--accent); position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px 8px 11px; min-width: 0; overflow: hidden; }
 .fx::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 3px; background: var(--c); opacity: .55; }
 .fx .glow { position: absolute; inset: 0; background: var(--c); opacity: 0; pointer-events: none; }
@@ -115,24 +133,56 @@ canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; bac
 .fx .pr { position: absolute; left: 0; bottom: 0; height: 3px; width: 0; background: var(--c); }
 
 /* ── inspector: the selected loop, editable ── */
-.work { display: grid; grid-template-columns: minmax(0, 1fr) 390px; align-items: start; }
-.work > main { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-@media (max-width: 1250px) { .work { grid-template-columns: 1fr; } .work > aside { order: -1; position: static; max-height: none; margin: 12px 18px 0; } .work > main { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
-@media (max-width: 1100px) { .work > main { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 560px)  { .work > main { grid-template-columns: 1fr; } .work > aside { margin: 10px 12px 0; } }
-aside#insp { position: sticky; top: 62px; margin: 14px 18px 0 0; max-height: calc(100vh - 76px); overflow: auto;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+/* ── inspector: full width along the bottom, the waveform on the left, the knobs in columns ── */
+aside#insp { margin: 12px 18px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r);
+  display: grid; grid-template-columns: minmax(240px, 24%) minmax(0, 1fr); min-height: 0; }
+.in-left { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding-bottom: 8px; }
+#inCtl { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); min-width: 0; min-height: 0; }
+#fxCtl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); min-width: 0; min-height: 0; }
+#fxCtl .grp, #inCtl .grp { border-top: 0; border-left: 1px solid var(--line); margin-top: 0; padding: 8px 12px 6px; min-width: 0; overflow: auto; }
+aside#insp .in-empty { grid-column: 2; align-self: center; }
+/* each inspector column is one grid: names and values take exactly their width, aligned row to row, the slider gets
+   the rest (never a horizontal scroll bar); a button row spans slider + value and stays on one line */
+#inCtl .grp, #fxCtl .grp { display: grid; grid-template-columns: max-content minmax(28px, 1fr) max-content; column-gap: 7px;
+  align-content: start; overflow-x: hidden; overflow-y: auto; scrollbar-width: none; }
+#inCtl .grp::-webkit-scrollbar, #fxCtl .grp::-webkit-scrollbar { display: none; }
+#inCtl .grp > *, #fxCtl .grp > * { grid-column: 1 / -1; min-width: 0; }
+#inCtl .grp > .ctl, #fxCtl .grp > .ctl { display: grid; grid-template-columns: subgrid; gap: 0 7px; }
+#inCtl .grp > .ctl > .seg, #fxCtl .grp > .ctl > .seg { flex-wrap: nowrap; }
+#inCtl .heads .seg { display: flex; min-width: 0; flex-wrap: nowrap; }
+#inCtl .heads .seg button { flex: 1 1 auto; min-width: 0; padding-left: 3px; padding-right: 3px; overflow: hidden; }
+@media (max-width: 1399px) { #inCtl { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1100px) { aside#insp { grid-template-columns: 1fr; } #inCtl, #fxCtl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #inCtl .grp { border-left: 0; border-top: 1px solid var(--line); } aside#insp .in-empty { grid-column: 1; } }
 .in-h { display: flex; align-items: center; gap: 8px; padding: 10px 12px 6px; }
 .in-h .num { font-family: var(--mono); color: var(--dim); }
 .in-h .nm { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .in-h button { padding: 2px 9px; font-size: 12px; }
-#inWave { display: block; width: calc(100% - 24px); margin: 0 12px; height: 132px; border-radius: 7px; background: var(--bg2); cursor: ew-resize; touch-action: none; }
+.in-left { container-type: inline-size; }
+@container (max-width: 240px) { .in-h { gap: 4px; padding-left: 8px; padding-right: 8px; } .in-h .num { display: none; } .in-h button { padding: 2px 5px; font-size: 11px; flex: none; } }
+#fxPad { display: block; width: calc(100% - 24px); margin: 0 12px; height: 132px; flex: 1 1 auto; border-radius: 7px; background: var(--bg2); cursor: pointer; touch-action: none; }
+#fxPad.on { box-shadow: inset 0 0 0 2px var(--fxc, var(--accent)); }
+.fxdot { width: 10px; height: 10px; border-radius: 3px; background: var(--fxc, var(--accent)); flex: none; }
+#fxLatch.on { background: var(--fxc, var(--accent)); border-color: var(--fxc, var(--accent)); color: #fff; font-weight: 650; }
+#fxState.on { color: var(--fxc); border-color: var(--fxc); }
+.ctl select { width: 100%; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; font-size: 12px; }
+.ctl .seg { flex-wrap: wrap; }
+.fxnote { font-size: 11.5px; color: var(--dim); margin: 6px 0 0; line-height: 1.4; }
+.fxnote b { color: var(--ink); font-weight: 600; }
+.fx { cursor: pointer; }
+.fx.sel { box-shadow: 0 0 0 1px var(--c); border-color: var(--c); }
+.fx canvas.scene { cursor: pointer; touch-action: none; }
+.fx .pin { position: relative; flex: none; width: 20px; height: 18px; padding: 0; display: inline-grid; place-items: center; background: transparent; border-color: transparent; color: var(--faint); }
+.fx .pin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.fx .pin:hover { color: var(--ink); border-color: var(--line2); }
+.fx.latched .pin { color: #fff; background: var(--c); border-color: var(--c); }
+#inWave { display: block; width: calc(100% - 24px); margin: 0 12px; height: 132px; flex: 1 1 auto; border-radius: 7px; background: var(--bg2); cursor: ew-resize; touch-action: none; }
 .in-win { display: flex; gap: 12px; padding: 6px 12px 2px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); flex-wrap: wrap; }
 .in-win b { color: var(--ink); font-weight: 600; }
 .in-win .hint { flex-basis: 100%; color: var(--faint); font-family: var(--sans); font-size: 11.5px; }
 .grp { border-top: 1px solid var(--line); margin-top: 8px; padding: 8px 12px 4px; }
 .grp h4 { margin: 0 0 6px; font-size: 11px; font-family: var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--dim); font-weight: 500; }
-.ctl { display: grid; grid-template-columns: 74px minmax(0, 1fr) 66px; align-items: center; gap: 8px; height: 26px; }
+.ctl { display: grid; grid-template-columns: 66px minmax(0, 1fr) 62px; align-items: center; gap: 8px; height: 24px; }
 .ctl label { font-size: 12.5px; color: var(--dim); white-space: nowrap; }
 .ctl .val { font-family: var(--mono); font-size: 11.5px; text-align: right; color: var(--ink); white-space: nowrap; }
 .ctl.chg label { color: var(--ink); }
@@ -146,6 +196,7 @@ input[type=range]::-moz-range-thumb { width: 11px; height: 11px; border-radius: 
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; padding: 1px 7px; font-size: 11.5px; background: transparent; }
 .seg button + button { border-left: 1px solid var(--line); }
+.ctl .seg { justify-self: start; max-width: 100%; }
 .seg button.on { background: var(--accent); color: var(--accent-ink); font-weight: 650; }
 .heads { display: grid; grid-template-columns: 26px 1fr; gap: 4px 8px; align-items: center; margin-bottom: 6px; }
 .heads .hn { font-family: var(--mono); font-size: 11.5px; font-weight: 700; }
@@ -166,6 +217,51 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .row .ic { width: 16px; text-align: center; color: var(--dim); }
 .row.file .ic { color: var(--accent); }
 .empty-note { padding: 18px 14px; color: var(--faint); }
+
+/* ── one window, no scrolling (desktop): header, the 8 x 4 pads, the inspector ── */
+@media (min-width: 1101px) and (min-height: 600px) {
+  html, body { height: 100%; overflow: hidden; }
+  body { display: flex; flex-direction: column; min-height: 0; }
+  header { position: static; flex: none; padding: 7px 18px; }
+  .notice { flex: none; margin-top: 8px; }
+  #pads { flex: 1 1 0; min-height: 0; }
+  .half .sec-h { flex: none; margin-bottom: 6px; }
+  main#grid, .fxgrid { flex: 1 1 0; min-height: 0; grid-template-rows: repeat(4, minmax(0, 1fr)); }
+  .slot { min-height: 0; padding: 6px 8px 6px; gap: 4px; }
+  .slot canvas.wave { flex: 1 1 0; height: 0; min-height: 14px; }
+  .slot .acts button { padding: 1px 7px; font-size: 11.5px; }
+  .fx { display: flex; flex-direction: column; min-height: 0; padding: 5px 8px 6px 11px; }
+  .fx canvas.scene { flex: 1 1 0; height: 0; min-height: 14px; }
+  .fx .kn { flex: none; }
+  aside#insp { flex: none; height: clamp(250px, 31vh, 340px); }
+  #inWave, #fxPad { height: 0; min-height: 40px; }
+  footer { display: none; }
+}
+/* a short screen (a laptop): the loop's time line rides on the bottom of its waveform, the inspector and the FX knobs tighten */
+@media (min-width: 1101px) and (min-height: 600px) and (max-height: 900px) {
+  .slot { gap: 3px; padding-top: 5px; padding-bottom: 5px; }
+  .slot .meta { position: relative; z-index: 1; margin-top: -18px; padding: 1px 6px 1px; font-size: 11px; pointer-events: none;
+    border-radius: 0 0 6px 6px; background: linear-gradient(transparent, color-mix(in srgb, var(--bg2) 88%, transparent) 40%); }
+  aside#insp { height: clamp(215px, 31vh, 340px); margin-top: 8px; margin-bottom: 10px; }
+  .fx { padding-top: 4px; padding-bottom: 4px; }
+  .fx canvas.scene { margin-top: 2px; }
+  .fx .kn { margin-top: 2px; gap: 0 8px; font-size: 10px; }
+  aside#insp .ctl { height: 21px; } aside#insp .grp h4 { margin-bottom: 3px; }
+  #inCtl .grp, #fxCtl .grp { padding-top: 6px; padding-bottom: 4px; }
+}
+/* 1100-1399 px wide, fitted to the screen: the inspector keeps its five columns, narrower */
+@media (min-width: 1101px) and (max-width: 1399px) and (min-height: 600px) {
+  aside#insp { grid-template-columns: minmax(170px, 16%) minmax(0, 1fr); }
+  #inCtl { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  #inCtl .grp, #fxCtl .grp { padding-left: 8px; padding-right: 8px; }
+  .ctl { grid-template-columns: 48px minmax(0, 1fr) 44px; gap: 5px; } .ctl label { font-size: 11px; } .ctl .val { font-size: 10px; }
+  .seg button { padding: 1px 4px; font-size: 10.5px; }
+}
+@media (min-width: 1400px) and (max-width: 1750px) and (min-height: 800px) {
+  aside#insp { grid-template-columns: minmax(220px, 20%) minmax(0, 1fr); }
+  .ctl { grid-template-columns: 54px minmax(0, 1fr) 52px; gap: 6px; } .ctl label { font-size: 11.5px; } .ctl .val { font-size: 10.5px; }
+  #inCtl .grp { padding: 8px 9px 6px; } .seg button { padding: 1px 5px; font-size: 11px; }
+}
 </style>
 </head>
 <body>
@@ -174,28 +270,40 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   <div class="badge" id="badge"><i></i><span id="badgeText">…</span></div>
   <div class="transport" id="transport" hidden><span>Tempo <b id="bpm">–</b></span><span id="modeWrap">Mode <b id="mode">–</b></span><span id="barWrap" hidden>Bar <b id="bar">–</b></span></div>
   <div class="grow"></div>
+  <span class="h-hint">Drop audio on a loop, or <b>Load</b>: any format, up to 45 s · <a href="../">manual</a></span>
   <a id="toMove" href="#" hidden>Open on your Move ↗</a>
 </header>
 
 <div class="notice" id="notice" hidden></div>
 
-<section id="punch">
-  <div class="sec-h"><b>Punch-in FX</b><span>right pads</span><span class="grow"></span><span class="seq" id="seqInfo"></span></div>
-  <div class="fxgrid" id="fxgrid"></div>
-</section>
-<div class="sec-h" style="margin:16px 18px 0"><b>Loops</b><span>left pads · click one to edit it</span></div>
-<div class="work">
-<main id="grid"></main>
+<div id="pads">
+  <div class="half">
+    <div class="sec-h"><b>Loops</b><span>left pads · click one to edit it</span></div>
+    <main id="grid"></main>
+  </div>
+  <div class="half">
+    <div class="sec-h"><b>Punch-in FX</b><span>right pads</span><span class="grow"></span><span class="seq" id="seqInfo"></span></div>
+    <div class="fxgrid" id="fxgrid"></div>
+  </div>
+</div>
 <aside id="insp">
-  <div class="in-h"><span class="num" id="inNum">01</span><span class="led" id="inLed"></span><span class="nm" id="inName">Loop 1</span>
-    <button id="inPlay" hidden>Stop</button><button id="inMute" hidden>Mute</button><button id="inReset" title="Every knob of this loop back to its default (the audio stays)">Reset</button></div>
-  <canvas id="inWave"></canvas>
-  <div class="in-win"><span>Start <b id="inS">–</b></span><span>Length <b id="inL">–</b></span><span>Loop <b id="inT">–</b></span>
-    <span class="hint" id="inHint">Drag the edges to trim, the middle to slide the window. In SYNC it snaps to 1/16s (hold Alt for free).</span></div>
+  <div class="in-left" id="inLeft">
+    <div class="in-h"><span class="num" id="inNum">01</span><span class="led" id="inLed"></span><span class="nm" id="inName">Loop 1</span>
+      <button id="inPlay" hidden>Stop</button><button id="inMute" hidden>Mute</button><button id="inReset" title="Every knob of this loop back to its default (the audio stays)">Reset</button></div>
+    <canvas id="inWave" title="Drag the edges to trim, the middle to slide the window. In SYNC it snaps to 1/16s (hold Alt for free). Double-click: the whole loop."></canvas>
+    <div class="in-win"><span>Start <b id="inS">–</b></span><span>Length <b id="inL">–</b></span><span>Loop <b id="inT">–</b></span>
+      <span class="hint" id="inHint">Drag the edges to trim, the middle to slide. SYNC snaps to 1/16 (Alt: free).</span></div>
+  </div>
   <div id="inCtl"></div>
   <div class="in-empty" id="inEmpty" hidden>Empty loop. Drop a sample on it, or record on the Move.</div>
+  <div class="in-left" id="fxLeft" hidden>
+    <div class="in-h"><span class="num" id="fxNum">FX 01</span><span class="fxdot" id="fxDot"></span><span class="nm" id="fxName">–</span><span class="tag" id="fxState">off</span>
+      <button id="fxLatch" title="Keep it on (Shift + click on a pad does the same)">Latch</button><button id="fxReset" title="This effect's knobs and LFO back to their defaults">Reset</button></div>
+    <canvas id="fxPad" title="Hold to play. Shift + click: latch."></canvas>
+    <div class="in-win"><span class="hint" id="fxHint"></span></div>
+  </div>
+  <div id="fxCtl" hidden></div>
 </aside>
-</div>
 
 <footer>
   <span>Drop audio on a loop, or use <b>Load</b>. Any format your browser plays; it becomes 44.1 kHz 16-bit stereo, up to 45 s. What was on the loop goes to Undo.</span>
@@ -257,24 +365,97 @@ const FX_FAMILY = ['--fam-loops', '--fam-grains', '--fam-pitch', '--fam-time'];
 const FX = []; for (let e = 0; e < 16; e++) FX.push({ a: 0, r: 0, pr: 0, k: [0.5, 0.5, 1, 1], u: 0, q: 0 });
 const FXG = { pfx: 'Veil', run: 0, pos: 0, len: 16 };
 const fxEls = [];
+/* Laid out like the Move's pads: 1-4 on the bottom row, 13-16 on the top (pad notes 68.. rise bottom to top). */
+const movePos = (i) => (3 - (i >> 2)) * 4 + (i & 3);
 function buildFx() {
   const g = $('fxgrid');
   for (let e = 0; e < 16; e++) {
     const el = document.createElement('div'); el.className = 'fx';
     el.style.setProperty('--c', e === 15 ? 'var(--fam-palfx)' : `var(${FX_FAMILY[e >> 2]})`);
-    el.innerHTML = `<div class="glow"></div><div class="hd"><span class="nm">${FX_NAMES[e]}</span><span class="who"></span></div><canvas class="scene"></canvas>
+    el.innerHTML = `<div class="glow"></div><div class="hd"><span class="nm">${FX_NAMES[e]}</span><span class="who"></span><button class="pin" title="Latch: keep it on (Shift + click the scene does the same)"><svg viewBox="0 0 16 16"><path d="M6 2.5h4M7 2.5v4L4.5 9.5h7L9 6.5v-4M8 9.5V14"/></svg></button></div><canvas class="scene" title="Hold to play it. Shift + click: latch."></canvas>
       <div class="kn">${FX_KNOBS[e].map((l) => `<span>${l}<b>–</b></span>`).join('')}</div><div class="pr"></div>`;
+    el.addEventListener('click', (ev) => { if (ev.target.closest('button')) return; selectFx(e); });
+    el.querySelector('.pin').onclick = () => { selectFx(e); toggleLatch(e); };
+    wirePad(el.querySelector('canvas.scene'), () => e);
     el.addEventListener('mouseenter', () => { fxEls[e].hover = true; });
     el.addEventListener('mouseleave', () => { fxEls[e].hover = false; });
+    el.style.order = movePos(e);
     g.append(el);
     fxEls.push({ el, cv: el.querySelector('canvas.scene'), glow: el.querySelector('.glow'), who: el.querySelector('.who'), kb: [...el.querySelectorAll('.kn b')], pr: el.querySelector('.pr') });
   }
 }
 function knobText(e, j, x) {
   if (e === 15 && j === 0) return FXG.pfx || '–';
-  const lbl = FX_KNOBS[e][j];
+  return fxParamText(e, j, x);
+}
+/* ── what each knob means (mirrors ui.js punchDisp / punchRateDisp / pfxMacroDisp) ── */
+const PFX_LIST = ['Off','Filter','Squash','Swell','Sweeten','Drive','Fuzz','Fold','Howl','Tremolo','Vibrato','Doubler','Phaser','Pitch','Shift','Ring','Cassette','Interference','Broken','Cascade','Reels','Afterimage','Reverse','Collage','Tunnel','Space','Bloom','Halo','Resonate','Plate','Quartz','Prism','Veil'];
+const FX_DEF = Array.from({ length: 16 }, () => [0.5, 0.5, 1, 1]);
+Object.assign(FX_DEF, { 3: [0.7, 0.0625, 1, 1], 4: [0.4, 0.5, 0.5, 1], 5: [0.5, 0.5, 0.4, 1], 6: [0.5, 0.5, 0.5, 1], 7: [0.6, 0.75, 1, 1],
+  10: [0.5, 0.25, 1, 1], 11: [0.5, 0.5, 0.5, 1], 12: [0.5, 0.5, 0, 1], 13: [1, 0.5, 0, 1], 15: [1, 0.5, 0.5, 0] });
+const FX_LFO_DEF = [0, 0, 0.35, 0.35];
+const FX_PRESS = ['subdivide', 'subdivide', 'subdivide', 'rate ×2', 'density', 'grid ×2', 'density', 'faster + wider',
+  'mix', 'mix', 'glide', 'regen', 'freeze', 'freeze', 'shorter', 'amount'];
+/* What each punch effect does, shown in the FX inspector. */
+const FX_INFO = [
+  'Repeats the slice that just played, a stutter; Rate sets its length.',
+  'Repeats the slice that just played, a stutter; Rate sets its length.',
+  'Repeats a short slice that just played; Rate sets its length.',
+  'Repeats the last hit on one of 32 rhythmic patterns (drawn from Signal).',
+  'A cloud of short grains from the last two seconds.',
+  'Quotes earlier cells of the grid, re-sequenced; Var adds reversed and displaced quotes.',
+  'Long grains, half of them reversed, smeared across the stereo field.',
+  'Strums <b>the last note you played</b>: each cycle of four strokes starts on the newest attack, plucked up (or down) through a fifth and octaves. With no attack to catch (a pad, a drone), it strums the running sound.',
+  'Shifts the mix an octave down.', 'Shifts the mix an octave up.',
+  'Repeats the slice, each repeat re-pitched up or down.',
+  'A feedback shimmer that climbs an octave each pass.',
+  'Slows the last two seconds into a wash of grains.', 'Holds the sound as a frozen wash of grains.',
+  'Plays the slices that just passed backwards.',
+  'One Palette effect as a punch.'];
+/* PalFX: what Amount / Macro / Drift mean on the effects where they are their own thing. */
+const PAL_INFO = {
+  Ring: [['Blend', 'Carrier', 'Motion'], 'A ring modulator: Amount blends it in up to 70 %, then bends the carrier to square, adds grit and opens the filter; Macro is the carrier, 0.5 Hz – 4 kHz (a frequency shift below ~40 Hz); Drift wanders, steps, then rises endlessly.'],
+  Afterimage: [['Taps', 'Time', 'Wander'], 'A fanned multi-tap delay: four taps at quarters of the time, further out each time. Amount brings the taps in, then the feedback; Macro is the time (a note value in SYNC); Drift lets the heads wander and scatter.'],
+  Tunnel: [['Ring', 'Loop', 'Breath'], 'Each note becomes a drone: every attack is looped and rings on, darkening as it dies away. Amount is how long (0.4 – 22 s); Macro the loop, 10 ms (a tone) to 200 ms (a stutter); Drift makes the loop breathe and detunes and spreads each drone.'],
+  Resonate: [['Ring', 'Chord', 'Detune'], 'Tuned strings ring a chord in your key (Settings → Root, an octave down). Amount is the ring; Macro the chord; Drift detunes left against right.'],
+  Plate: [['Decay', 'Predly', 'Damp'], 'A Dattorro plate reverb.'],
+  Quartz: [['Size', 'Tone', 'Motion'], 'An 8-line FDN reverb, from room to hall.'],
+  Prism: [['Decay', 'Balnce', 'Motion'], 'An FDN reverb whose lows or highs ring longer (Macro).'],
+  Veil: [['Size', 'Tone', 'Motion'], 'A modulated Householder reverb, size and tail together.'] };
+function palName() { return PFX_LIST[Math.round(fxk(15, 0) * (PFX_LIST.length - 1))] || ''; }
+function fxKnobs(e) { if (e === 15) { const p = PAL_INFO[palName()]; if (p) return ['FX', ...p[0]]; } return FX_KNOBS[e]; }
+const LFO_SHAPES = ['Sine', 'Tri', 'Saw', 'Ramp', 'Square', 'Pulse', 'S&H', 'Smooth'];
+const LFO_SYNC_N = ['8 bars', '4 bars', '2 bars', '1 bar', '1/2', '1/4', '1/4T', '1/8', '1/8T', '1/16', '1/16T', '1/32'];
+const BIN_N = ['1/4', '1/8', '1/16', '1/32'];
+const NV_B = [0.125, 1 / 6, 0.25, 1 / 3, 0.5, 2 / 3, 1, 4 / 3, 2, 4, 8], NV_N = ['1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4', '1/2T', '1/2', '1 bar', '2 bars'];
+const RES_CHORDS = ['Octaves', 'Fifths', 'Major', 'Minor', 'Sus4', 'Maj7', 'Min7', 'Add9'], AFT_NOTES = ['1/16', '1/8T', '1/8', '1/4T', '1/8D', '1/4', '1/4D', '1/2'];
+function nvName(b) { let bi = 0, bd = 1e9; for (let i = 0; i < NV_B.length; i++) { const d = Math.abs(Math.log2(NV_B[i] / b)); if (d < bd) { bd = d; bi = i; } } return NV_N[bi]; }
+function fxRateText(e, x) {
+  if (e === 3 || e === 5) return BIN_N[Math.floor(x * 3.99)];
+  if (!G.sync) return null;
+  if (e <= 2) return nvName(Math.pow(4, (x - 0.5) * 2) / [3, 4, 8][e]);
+  if (e === 10) return nvName(0.25 * Math.pow(4, (x - 0.5) * 2));
+  if (e === 14) return nvName(0.25 + x * 1.75);
+  if (e === 7) return ['1/4', '1/4T', '1/8', '1/8T', '1/16', '1/16T', '1/32'][Math.round(x * 6)];
+  return null;
+}
+function fxParamText(e, j, x) {
+  if (e === 15 && j === 0) return PFX_LIST[Math.round(x * (PFX_LIST.length - 1))] || '–';
+  if (e === 3 && j === 1) return 'Pat ' + (Math.min(31, Math.floor(x * 32)) + 1);
+  if (j === 0) { const r = fxRateText(e, x); if (r) return r; }
+  if (e === 15 && j === 2) { const fx = PFX_LIST[Math.round(fxk(15, 0) * (PFX_LIST.length - 1))];
+    if (fx === 'Resonate') return RES_CHORDS[Math.min(7, Math.floor(x * 7.999))];
+    if (fx === 'Afterimage') return G.sync ? AFT_NOTES[Math.min(7, Math.floor(x * 7.999))] : Math.round(60 * Math.pow(1600 / 60, x)) + ' ms';
+    if (fx === 'Tunnel') return Math.round(10 * Math.pow(2, x * 4.32)) + ' ms'; }
+  const lbl = fxKnobs(e)[j];
   if (/^(Pit|Fine|Glide|Dir)$/.test(lbl)) { const b = Math.round((x - 0.5) * 200); return (b > 0 ? '+' : '') + b; }   /* centred knobs */
   return String(Math.round(x * 100));
+}
+function fxLfoText(e, j, x) {
+  if (j === 0) return ['Off', ...fxKnobs(e)][Math.round(x * 4)];
+  if (j === 1) return LFO_SHAPES[Math.round(x * 7)];
+  if (j === 2) { if (G.sync) return LFO_SYNC_N[Math.max(0, Math.min(11, Math.round(x * 11)))]; const hz = 0.05 * Math.pow(400, x); return (hz < 1 ? hz.toFixed(2) : hz.toFixed(1)) + ' Hz'; }
+  return Math.round(x * 100) + '%';
 }
 /* ── effect scenes ─────────────────────────────────────────────────────────
  * One small wireframe scene per punch effect, after the 3D effect scenes of movy-looper (Roger Bacardit):
@@ -424,12 +605,15 @@ function paintFx() {
     const on = f.a > 0.02 && !f.r;
     d.el.classList.toggle('on', on);
     d.glow.style.opacity = (Math.min(1, f.a) * 0.16).toFixed(3);
-    d.who.textContent = on ? (f.q && !f.u ? 'seq' : f.u ? 'held' : 'on') : '';
+    d.who.textContent = on ? (f.q && !f.u ? 'seq' : PLAY.latched.has(e) ? 'latched' : f.u ? 'held' : 'on') : '';
+    d.el.classList.toggle('latched', PLAY.latched.has(e));
     d.pr.style.width = on ? Math.round(f.pr * 100) + '%' : '0';
     for (let j = 0; j < 4; j++) d.kb[j].textContent = knobText(e, j, f.k[j]);
+    if (e === 15) { const kl = fxKnobs(15); d.kb.forEach((b, j) => { if (b.previousSibling && b.previousSibling.nodeValue !== kl[j]) b.previousSibling.nodeValue = kl[j]; }); }
   }
   const si = $('seqInfo');
   si.textContent = FXG.run ? `FX sequencer ▶ step ${FXG.pos + 1}/${FXG.len}` : 'FX sequencer stopped';
+  if (insMode === 'fx') paintFxInspector();
 }
 
 /* ── cards ─────────────────────────────────────────────────────────────── */
@@ -441,11 +625,13 @@ function buildCards() {
     el.className = 'slot';
     el.innerHTML = `
       <div class="top"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="led"></span>
-        <span class="name empty">Empty</span><span class="tag mute" hidden>M</span><span class="tag wear" hidden></span><span class="tag st" hidden></span></div>
+        <span class="name empty">Empty</span><span class="tag mute" hidden>M</span><span class="tag wear" hidden></span><span class="tag st" hidden></span>
+        <button class="ic dflt" title="Back to default: every knob of this loop (the audio stays)"><svg viewBox="0 0 16 16"><path d="M3.2 6.2A5 5 0 1 1 3 9.6"/><path d="M2.6 2.8v3.6h3.6"/></svg></button>
+        <button class="ic clr" title="Clear this loop (Undo on the Move brings it back)"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
       <canvas class="wave"></canvas>
       <div class="meta"><span class="pos"><b>–</b></span><span class="sp"></span><span class="spd"></span><span class="pit"></span></div>
       <div class="acts"><button class="play" hidden>Play</button><button class="mute" hidden>Mute</button><span class="grow"></span>
-        <button class="lib" title="Load a sample that is already on the Move">Library</button><button class="load primary" title="Load a sample from this computer">Load</button></div>
+        <button class="lib" title="Load a sample that is already on the Move"><svg viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="lt">Library</span></button><button class="load primary" title="Load a sample from this computer"><svg viewBox="0 0 16 16"><path d="M8 11V3M4.8 6.2 8 3l3.2 3.2M3 13h10"/></svg><span class="lt">Load</span></button></div>
       <div class="prog" hidden><i></i></div><div class="msg" hidden></div>`;
     const c = {
       el, led: el.querySelector('.led'), name: el.querySelector('.name'), mute: el.querySelector('.tag.mute'),
@@ -453,17 +639,24 @@ function buildCards() {
       pos: el.querySelector('.pos'), spd: el.querySelector('.spd'), pit: el.querySelector('.pit'),
       bPlay: el.querySelector('button.play'), bMute: el.querySelector('button.mute'),
       bLoad: el.querySelector('button.load'), bLib: el.querySelector('button.lib'),
+      bDef: el.querySelector('button.dflt'), bClr: el.querySelector('button.clr'),
       prog: el.querySelector('.prog'), msg: el.querySelector('.msg'),
     };
     c.bLoad.onclick = () => { pickTarget = i; $('filePick').value = ''; $('filePick').click(); };
     c.bLib.onclick = () => openLibrary(i);
     c.bPlay.onclick = () => command('cmd', 'tap:' + i);
     c.bMute.onclick = () => command('cmd', 'mute:' + i);
-    el.addEventListener('click', (e) => { if (e.target.closest('button')) return; G.sel = i + 1; cards.forEach((cc, k) => cc.el.classList.toggle('sel', k === i)); paintInspector(); command('cmd', 'sel:' + i, true); });
+    c.bDef.onclick = () => resetLoop(i);
+    c.bClr.onclick = () => {   /* two clicks: the first arms it (red, 2.5 s), the second clears */
+      if (!c.clrArmed) { c.clrArmed = true; c.bClr.classList.add('armed'); c.bClr.title = 'Click again to clear';
+        clearTimeout(c.clrT); c.clrT = setTimeout(() => { c.clrArmed = false; c.bClr.classList.remove('armed'); c.bClr.title = 'Clear this loop (Undo on the Move brings it back)'; }, 2500); return; }
+      clearTimeout(c.clrT); c.clrArmed = false; c.bClr.classList.remove('armed'); command('cmd', 'clear:' + i); };
+    el.addEventListener('click', (e) => { if (e.target.closest('button')) return; insMode = 'loop'; fxEls.forEach((d) => d.el.classList.remove('sel')); G.sel = i + 1; cards.forEach((cc, k) => cc.el.classList.toggle('sel', k === i)); paintInspector(); command('cmd', 'sel:' + i, true); });
     el.addEventListener('dragover', (e) => { if (hasFiles(e)) { e.preventDefault(); el.classList.add('over'); } });
     el.addEventListener('dragleave', () => el.classList.remove('over'));
     el.addEventListener('drop', (e) => { el.classList.remove('over'); if (!hasFiles(e)) return; e.preventDefault();
       const f = e.dataTransfer.files[0]; if (f) loadFile(i, f); });
+    el.style.order = movePos(i);
     grid.append(el); cards.push(c);
   }
   if (!ON_MOVE) cards.forEach((c) => { c.bLib.hidden = true; });
@@ -500,11 +693,13 @@ function paintCard(i) {
   c.st.textContent = v.sp === 1 ? 'next beat' : v.sp === 2 ? 'next bar' : v.arm ? 'armed' : '';
   c.spd.textContent = hasAudio || v.s === 1 ? fmtSpd(v.spd) : '';
   c.spd.title = 'playback speed (head 1)';
-  c.pit.textContent = hasAudio && Math.abs(v.pit) > 0.05 ? (v.pit > 0 ? '+' : '') + v.pit.toFixed(1) + 'st' : '';
+  c.pit.textContent = hasAudio && Math.abs(v.pit) > 0.05 ? (v.pit > 0 ? '+' : '') + (Math.abs(v.pit - Math.round(v.pit)) < 0.05 ? Math.round(v.pit) : v.pit.toFixed(1)) + 'st' : '';
   const live = ON_MOVE && connected();
   c.bPlay.hidden = !(live && hasAudio && (v.s === 2 || v.s === 3 || v.s === 4));
   c.bPlay.textContent = v.s === 3 ? 'Play' : 'Stop';
   c.bMute.hidden = !(live && hasAudio);
+  const can = (!ON_MOVE || connected()) && hasAudio;   /* the demo has them too */
+  c.bDef.hidden = !can; c.bClr.hidden = !can || v.s === 1;
   c.bMute.textContent = v.mu ? 'Unmute' : 'Mute';
   const lock = v.s === 1 || v.s === 4 || !!v.busy;
   c.bLoad.disabled = lock || (ON_MOVE && !connected());
@@ -628,6 +823,7 @@ function intake(snap, now) {
   cards.forEach((c, i) => c.el.classList.toggle('sel', G.sel === i + 1));
   paintInspector();
   if (snap.p) { snap.p.forEach((p, e) => Object.assign(FX[e], p)); FXG.pfx = snap.pfx || FXG.pfx;
+    for (const e of [...PLAY.latched]) if (!FX[e].u && performance.now() - (PLAY.at[e] || 0) > 1500) PLAY.latched.delete(e);   /* turned off on the Move */
     if (snap.fx) { FXG.run = snap.fx[0]; FXG.pos = snap.fx[1]; FXG.len = snap.fx[2] || 16; } paintFx(); }
 }
 
@@ -648,11 +844,11 @@ const sgn = (x, d) => (x > 0 ? '+' : '') + x.toFixed(d);
 const SPD_RATIOS = [0.25, 0.5, 2 / 3, 1, 1.5, 2, 4];
 const GROUPS = [
   { t: 'Play', c: [
-    { k: 'v_pitch', l: 'Speed', lo: -2, hi: 2, st: 1 / 120, bi: 0, f: (x) => fmtSpd(Math.pow(2, x)) + '  ' + sgn(x * 12, 1) + 'st', sync: (x) => Math.log2(SPD_RATIOS.reduce((a, b) => Math.abs(b - Math.pow(2, x)) < Math.abs(a - Math.pow(2, x)) ? b : a)) },
+    { k: 'v_pitch', l: 'Speed', lo: -2, hi: 2, st: 1 / 120, bi: 0, f: (x) => fmtSpd(Math.pow(2, x)) + ' ' + sgn(x * 12, 1) + 'st', sync: (x) => Math.log2(SPD_RATIOS.reduce((a, b) => Math.abs(b - Math.pow(2, x)) < Math.abs(a - Math.pow(2, x)) ? b : a)) },
     { k: 'v_clock', l: 'Pitch', lo: -2, hi: 2, st: 1 / 120, bi: 0, f: (x) => sgn(x * 12, 1) + ' st' },
     { k: 'v_volume', l: 'Volume', lo: 0, hi: 1, f: pct },
     { k: 'v_pan', l: 'Pan', lo: -1, hi: 1, bi: 0, f: (x) => Math.abs(x) < 0.01 ? 'C' : (x < 0 ? 'L' : 'R') + Math.round(Math.abs(x) * 100) },
-    { k: 'v_reverse', l: 'Direction', seg: ['Forward', 'Reverse'] },
+    { k: 'v_reverse', l: 'Direction', seg: ['Fwd', 'Rev'] },
     { k: 'v_filter', l: 'Filter', lo: 0, hi: 1, bi: 0.5, f: (x) => Math.abs(x - 0.5) < 0.01 ? 'off' : (x < 0.5 ? 'LP ' : 'HP ') + Math.round(Math.abs(x - 0.5) * 200) },
     { k: 'v_djReso', l: 'Reso', lo: 0, hi: 1, f: pct },
     { k: 'v_sendA', l: 'Send A', lo: 0, hi: 1, f: pct },
@@ -697,7 +893,7 @@ function buildInspector() {
       if (c.seg) {
         const seg = document.createElement('div'); seg.className = 'seg';
         c.seg.forEach((n, ix) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { setKnob(insI, c.k, ix, true); paintInspector(); }; seg.append(b); });
-        row.append(seg, document.createElement('span')); ctlEls[c.k] = { c, row, seg };
+        seg.style.gridColumn = '2 / 4'; row.append(seg); ctlEls[c.k] = { c, row, seg };
       } else {
         const r = document.createElement('input'); r.type = 'range'; r.min = c.lo; r.max = c.hi; r.step = c.st || 0.001;
         if (c.bi !== undefined) r.classList.add('bi');
@@ -711,9 +907,10 @@ function buildInspector() {
     }
     box.append(sec);
   }
-  /* playheads: mode + speed per head, level and pan for heads 2-4 */
-  const sec = document.createElement('div'); sec.className = 'grp'; sec.innerHTML = '<h4>Playheads</h4>';
+  /* playheads: mode + speed per head, level and pan for heads 2-4; two heads per column */
+  let sec = null;
   for (let h = 1; h <= 4; h++) {
+    if (h === 1 || h === 3) { if (sec) box.append(sec); sec = document.createElement('div'); sec.className = 'grp'; sec.innerHTML = `<h4>Playheads ${h}–${h + 1}</h4>`; }
     const wrap = document.createElement('div'); wrap.className = 'heads';
     const hn = document.createElement('span'); hn.className = 'hn'; hn.textContent = 'H' + h; hn.style.color = `var(--h${h})`;
     const seg = document.createElement('div'); seg.className = 'seg';
@@ -736,10 +933,15 @@ function buildInspector() {
   box.append(sec);
   $('inPlay').onclick = () => command('cmd', 'tap:' + insI);
   $('inMute').onclick = () => command('cmd', 'mute:' + insI);
-  $('inReset').onclick = () => { if (insI < 0) return; for (const k of KEYS) setKnob(insI, k, DEF[k]);
-    for (let h = 1; h <= 4; h++) { setKnob(insI, 'v_ph' + h + 'mode', h === 1 ? 'Fwd' : 'Off'); local[insI + ':hm' + h] = { v: h === 1 ? 1 : 0, t: performance.now() }; }
-    flushKnobs(); paintInspector(); };
+  $('inReset').onclick = () => { if (insI >= 0) resetLoop(insI); };
   wireWave();
+}
+/* every knob of loop i back to its default, the playheads to H1 forward only; the audio stays */
+function resetLoop(i) {
+  for (const k of KEYS) setKnob(i, k, DEF[k]);
+  for (let h = 1; h <= 4; h++) { setKnob(i, 'v_ph' + h + 'mode', h === 1 ? 'Fwd' : 'Off'); local[i + ':hm' + h] = { v: h === 1 ? 1 : 0, t: performance.now() }; }
+  if (ON_MOVE) flushKnobs();
+  paintInspector();
 }
 function paintCtl(key) {
   const e = ctlEls[key]; if (!e || insI < 0) return;
@@ -768,6 +970,10 @@ function paintInspector() {
   for (let h = 1; h <= 4; h++) { const L = local[insI + ':hm' + h], m = L && performance.now() - L.t < 900 ? L.v : (v.h[h - 1] ? v.h[h - 1][0] : 0);
     [...ctlEls['hm' + h].seg.children].forEach((b, ix) => b.classList.toggle('on', ix === m)); }
   paintWin();
+  const fx = insMode === 'fx';
+  $('fxLeft').hidden = !fx; $('fxCtl').hidden = !fx;
+  if (fx) { $('inLeft').hidden = true; $('inCtl').hidden = true; $('inEmpty').hidden = true; }
+  else $('inLeft').hidden = false;
 }
 /* the window, from the knobs: End is a LENGTH (a share of the whole take), clamped to what is left after Start */
 function winOf(i) { const s0 = kval(i, 'v_start'), e0 = kval(i, 'v_end'); return { s: s0, L: Math.max(0, Math.min(e0, 1 - s0)) }; }
@@ -777,6 +983,7 @@ function paintWin() {
   $('inS').textContent = fmtLen(w.s * v.len); $('inL').textContent = fmtLen(w.L * v.len); $('inT').textContent = fmtLen(v.len);
 }
 function drawInspector(now) {
+  if (insMode === 'fx') { drawFxPad(now); return; }
   if (insI < 0) return;
   const v = V[insI], cv = $('inWave'); if (cv.hidden) return;
   const dpr = window.devicePixelRatio || 1, w = Math.max(10, Math.round(cv.clientWidth * dpr)), h = Math.max(10, Math.round(cv.clientHeight * dpr));
@@ -1106,6 +1313,7 @@ function demoTick(now) {
     if (FXG.pos % 4 === 2) hold(14, 1, 0, 0, 1);
     if (Math.sin(t * 0.4 + 2) > 0.4) hold(4, Math.min(1, (Math.sin(t * 0.4 + 2) - 0.4) * 4), 0.3, 1, 0);
     hold(15, 1, 0.2 + 0.2 * Math.sin(t), 0, 0); FX[15].r = 0;
+    for (const e of new Set([...PLAY.held, ...PLAY.latched])) hold(e, 1, PLAY.press[e], 1, 0);
     paintFx();
   }
   G.beat += dt / 1000 * G.bpm / 60;
@@ -1130,11 +1338,156 @@ function demoCommand(key, value) {
   if (verb === 'tap' && v.len) v.s = v.s === 3 ? 2 : 3;
   else if (verb === 'mute') v.mu = v.mu ? 0 : 1;
   else if (verb === 'sel') { G.sel = i + 1; }
+  else if (verb === 'clear') { Object.assign(v, { s: 0, len: 0, ws: 0, wl: 0, nm: '', peaks: null, mu: 0, w: 0, wa: 0 }); }
   paintCard(i); cards.forEach((c, k) => c.el.classList.toggle('sel', G.sel === k + 1)); paintInspector();
 }
 
+/* ═══ PUNCH FX FROM THE PAGE: hold a scene to play its effect, Shift-click or the pin to latch it; the
+ * inspector shows the selected effect's four knobs, its LFO and a pressure control. Playing uses the
+ * Move's own "punch on/off" (as a held pad), edits go through webPfx / webPfl (the knobs' own setters,
+ * and the Move's screen re-reads them). A momentary hold is let go when the page loses focus. ═══ */
+let insMode = 'loop', insFx = 0;
+const PLAY = { held: new Set(), latched: new Set(), press: new Array(16).fill(0), at: new Array(16).fill(0) };
+const fxLocal = {}, fxQ = {}; let fxTimer = 0;
+function fxk(e, j) { const L = fxLocal['k' + e + ':' + j]; if (L && performance.now() - L.t < 900) return L.v; return FX[e].k ? FX[e].k[j] : FX_DEF[e][j]; }
+function fxl(e, j) { const L = fxLocal['l' + e + ':' + j]; if (L && performance.now() - L.t < 900) return L.v; return FX[e].l ? FX[e].l[j] : FX_LFO_DEF[j]; }
+function setFx(kind, e, j, v, now) {
+  fxLocal[kind + e + ':' + j] = { v, t: performance.now() };
+  if (!ON_MOVE) { const f = FX[e]; if (kind === 'k') { f.k = f.k.slice(); f.k[j] = v; if (e === 15 && j === 0) FXG.pfx = PFX_LIST[Math.round(v * (PFX_LIST.length - 1))]; }
+    else { f.l = (f.l || FX_LFO_DEF).slice(); f.l[j] = v; } paintFx(); return; }
+  fxQ[kind + e + ':' + j] = [kind, e, j, v];
+  if (now) flushFx(); else if (!fxTimer) fxTimer = setTimeout(flushFx, 33);
+}
+function flushFx() { fxTimer = 0; for (const id of Object.keys(fxQ)) { const [kind, e, j, v] = fxQ[id]; delete fxQ[id]; send(kind === 'k' ? 'webPfx' : 'webPfl', `${e}:${j}:${v.toFixed(4)}`); } }
+function fxSend(e, on) {
+  PLAY.at[e] = performance.now();
+  if (on) { command('punch', 'on:' + e); if (PLAY.press[e] > 0) command('punchPress', e + ':' + PLAY.press[e].toFixed(3), true); }
+  else { command('punch', 'off:' + e); command('punchPress', e + ':0', true); }
+  paintFx();
+}
+function fxPress(e, latch) { selectFx(e); if (latch) { toggleLatch(e); return; } if (PLAY.latched.has(e) || PLAY.held.has(e)) return; PLAY.held.add(e); fxSend(e, true); }
+function fxRelease(e) { if (!PLAY.held.delete(e)) return; if (!PLAY.latched.has(e)) fxSend(e, false); else paintFx(); }
+function toggleLatch(e) {
+  if (PLAY.latched.has(e)) { PLAY.latched.delete(e); PLAY.held.delete(e); fxSend(e, false); }
+  else { PLAY.latched.add(e); if (!PLAY.held.has(e)) fxSend(e, true); else paintFx(); }
+}
+function releaseAll() { for (const e of [...PLAY.held]) fxRelease(e); }
+addEventListener('blur', releaseAll); addEventListener('pagehide', releaseAll);
+document.addEventListener('visibilitychange', () => { if (document.hidden) releaseAll(); });
+function wirePad(cv, which) {   /* a canvas that plays like a pad: hold = momentary, Shift + click = latch */
+  let down = -1;
+  cv.addEventListener('pointerdown', (ev) => { if (ev.button) return; ev.preventDefault(); down = which();
+    try { cv.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic */ } fxPress(down, ev.shiftKey); if (ev.shiftKey) down = -1; });
+  const up = () => { if (down >= 0) { fxRelease(down); down = -1; } };
+  cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up); cv.addEventListener('lostpointercapture', up);
+}
+function selectFx(e) {
+  if (insMode !== 'fx' || insFx !== e) { insMode = 'fx'; insFx = e; buildFxInspector(); }
+  fxEls.forEach((d, k) => d.el.classList.toggle('sel', k === e));
+  cards.forEach((c) => c.el.classList.remove('sel'));
+  paintInspector(); paintFxInspector();
+}
+const fxCtlEls = {};
+function fxSlider(sec, key, label, get, set, text, def) {
+  const row = document.createElement('div'); row.className = 'ctl';
+  row.innerHTML = `<label title="double-click the slider to reset">${label}</label>`;
+  const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 1; r.step = 0.001;
+  const val = document.createElement('span'); val.className = 'val';
+  r.addEventListener('input', () => { set(+r.value); paintFxCtl(key); });
+  r.addEventListener('change', () => flushFx());
+  r.addEventListener('dblclick', () => { if (def !== undefined) { set(def, true); paintFxCtl(key); } });
+  row.append(r, val); sec.append(row); fxCtlEls[key] = { row, r, val, get, text, def };
+}
+function fxSeg(sec, key, label, names, get, set) {
+  const row = document.createElement('div'); row.className = 'ctl'; row.innerHTML = `<label>${label}</label>`;
+  const seg = document.createElement('div'); seg.className = 'seg'; seg.style.gridColumn = '2 / 4';
+  names.forEach((n, ix) => { const b = document.createElement('button'); b.textContent = n; b.onclick = () => { set(ix); paintFxCtl(key); }; seg.append(b); });
+  row.append(seg); sec.append(row); fxCtlEls[key] = { row, seg, get };
+}
+function fxSelect(sec, key, label, names, get, set) {
+  const row = document.createElement('div'); row.className = 'ctl'; row.innerHTML = `<label>${label}</label>`;
+  const sel = document.createElement('select'); sel.style.gridColumn = '2 / 4';
+  names.forEach((n, ix) => { const o = document.createElement('option'); o.value = ix; o.textContent = n; sel.append(o); });
+  sel.onchange = () => { set(+sel.value); paintFxCtl(key); };
+  row.append(sel); sec.append(row); fxCtlEls[key] = { row, sel, get };
+}
+let builtPal = '';
+function buildFxInspector() {
+  builtPal = insFx === 15 ? palName() : '';
+  const e = insFx, box = $('fxCtl'); box.textContent = ''; for (const k of Object.keys(fxCtlEls)) delete fxCtlEls[k];
+  const grp = (t) => { const g = document.createElement('div'); g.className = 'grp'; g.innerHTML = `<h4>${t}</h4>`; box.append(g); return g; };
+  const kn = grp('Knobs');
+  for (let j = 0; j < 4; j++) {
+    const lbl = fxKnobs(e)[j];
+    if (e === 15 && j === 0) { fxSelect(kn, 'k0', 'Effect', PFX_LIST, () => Math.round(fxk(15, 0) * (PFX_LIST.length - 1)), (ix) => setFx('k', 15, 0, ix / (PFX_LIST.length - 1), true)); continue; }
+    const snap = e === 3 && j === 1 ? (x) => (Math.min(31, Math.floor(x * 32)) + 0.5) / 32 : (x) => x;
+    fxSlider(kn, 'k' + j, lbl, () => fxk(e, j), (x, now) => setFx('k', e, j, snap(x), now), (x) => fxParamText(e, j, x), FX_DEF[e][j]);
+  }
+  const lf = grp('LFO');
+  fxSeg(lf, 'l0', 'Dest', ['Off', ...fxKnobs(e)], () => Math.round(fxl(e, 0) * 4), (ix) => setFx('l', e, 0, ix / 4, true));
+  fxSelect(lf, 'l1', 'Shape', LFO_SHAPES, () => Math.round(fxl(e, 1) * 7), (ix) => setFx('l', e, 1, ix / 7, true));
+  fxSlider(lf, 'l2', 'Rate', () => fxl(e, 2), (x, now) => setFx('l', e, 2, x, now), (x) => fxLfoText(e, 2, x), FX_LFO_DEF[2]);
+  fxSlider(lf, 'l3', 'Depth', () => fxl(e, 3), (x, now) => setFx('l', e, 3, x, now), (x) => fxLfoText(e, 3, x), FX_LFO_DEF[3]);
+  const pl = grp('Play');
+  fxSlider(pl, 'press', 'Pressure', () => (PLAY.held.has(e) || PLAY.latched.has(e)) ? PLAY.press[e] : (FX[e].pr || 0),
+    (x) => { PLAY.press[e] = x; if (PLAY.held.has(e) || PLAY.latched.has(e)) command('punchPress', e + ':' + x.toFixed(3), true); }, (x) => Math.round(x * 100) + '%', 0);
+  const note = document.createElement('p'); note.className = 'fxnote'; note.id = 'fxNote'; pl.append(note);
+}
+function paintFxCtl(key) {
+  const c = fxCtlEls[key]; if (!c) return;
+  const x = c.get();
+  if (c.seg) { [...c.seg.children].forEach((b, ix) => b.classList.toggle('on', ix === x)); return; }
+  if (c.sel) { if (document.activeElement !== c.sel) c.sel.value = x; return; }
+  if (!c.r.matches(':active')) c.r.value = x;
+  c.r.style.setProperty('--f', (x * 100) + '%');
+  c.val.textContent = c.text(x);
+  c.row.classList.toggle('chg', c.def !== undefined && Math.abs(x - c.def) > 0.002);
+}
+function paintFxInspector() {
+  if (insMode !== 'fx') return;
+  if (insFx === 15 && palName() !== builtPal) buildFxInspector();   /* another Palette effect: its own knob names */
+  const e = insFx, f = FX[e], on = f.a > 0.02 && !f.r, col = `var(${e === 15 ? '--fam-palfx' : FX_FAMILY[e >> 2]})`;
+  $('fxLeft').style.setProperty('--fxc', col); $('fxCtl').style.setProperty('--accent', col);
+  $('fxNum').textContent = 'FX ' + String(e + 1).padStart(2, '0');
+  $('fxName').textContent = FX_NAMES[e] + (e === 15 ? ' · ' + (FXG.pfx || '') : '');
+  const st = PLAY.latched.has(e) ? 'latched' : PLAY.held.has(e) ? 'held' : on ? (f.q && !f.u ? 'sequencer' : 'on (Move)') : 'off';
+  $('fxState').textContent = st; $('fxState').classList.toggle('on', on || PLAY.latched.has(e) || PLAY.held.has(e));
+  $('fxLatch').classList.toggle('on', PLAY.latched.has(e)); $('fxPad').classList.toggle('on', on);
+  $('fxHint').textContent = 'Hold the pad to play it · Shift-click or Latch keeps it on · up to 5 stack in series';
+  for (const k of Object.keys(fxCtlEls)) paintFxCtl(k);
+  const n = $('fxNote');
+  if (n) { const stack = FX.map((g, k) => (g.a > 0.02 && !g.r) ? FX_NAMES[k] : null).filter(Boolean);
+    const pi = e === 15 ? PAL_INFO[palName()] : null;
+    n.innerHTML = `${FX_INFO[e]}${pi ? ' ' + pi[1] : ''}<br>Pressure on this pad: <b>${FX_PRESS[e]}</b>. It applies while the effect plays.<br>Playing now: <b>${stack.length ? stack.join(' → ') : 'nothing'}</b>`; }
+}
+function drawFxPad(now) {
+  const cv = $('fxPad'), e = insFx, f = FX[e], on = f.a > 0.02 && !f.r, dpr = window.devicePixelRatio || 1;
+  const cw = Math.max(10, Math.round(cv.clientWidth * dpr)), ch = Math.max(10, Math.round(cv.clientHeight * dpr));
+  if (cv.width !== cw || cv.height !== ch) { cv.width = cw; cv.height = ch; }
+  const g = cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+  if (!on) SC.ph[e] += 0.004;   /* the big one always breathes a little */
+  const col = css(e === 15 ? '--fam-palfx' : FX_FAMILY[e >> 2]);
+  g.strokeStyle = colors.faint || '#5c6673'; g.lineWidth = dpr; g.globalAlpha = 0.7; g.setLineDash([]);
+  const m = 6 * dpr, L = 4 * dpr;
+  for (const [x, y] of [[m, m], [cw - m, m], [m, ch - m], [cw - m, ch - m]]) { g.beginPath(); g.moveTo(x - L, y); g.lineTo(x + L, y); g.moveTo(x, y - L); g.lineTo(x, y + L); g.stroke(); }
+  const s = scene(g, cw, ch, dpr);
+  s.sc.alpha = on ? 0.5 + 0.5 * Math.min(1, f.a) : 0.55;
+  g.strokeStyle = col; g.fillStyle = col; g.lineWidth = (on ? 1.6 : 1.2) * dpr; g.lineCap = 'round'; g.lineJoin = 'round';
+  g.shadowColor = col; g.shadowBlur = on ? 8 * dpr * Math.min(1, f.a) : 0;
+  try { SCENES[e](s, SC.ph[e] + e * 0.37, f, f.k); } catch (err) { /* never takes the page down */ }
+  g.shadowBlur = 0; g.globalAlpha = 1;
+  if (f.pr > 0.01 && on) { g.fillStyle = col; g.globalAlpha = 0.8; g.fillRect(0, ch - 3 * dpr, cw * Math.min(1, f.pr), 3 * dpr); g.globalAlpha = 1; }
+}
+function wireFxInspector() {
+  wirePad($('fxPad'), () => insFx);
+  $('fxLatch').onclick = () => toggleLatch(insFx);
+  $('fxReset').onclick = () => { const e = insFx; for (let j = 0; j < 4; j++) { setFx('k', e, j, FX_DEF[e][j]); setFx('l', e, j, FX_LFO_DEF[j]); } if (ON_MOVE) flushFx(); paintFxInspector(); };
+}
+
 /* ── start ─────────────────────────────────────────────────────────────── */
-buildFx(); buildCards(); buildInspector(); readColors(); paintFx();
+buildFx(); buildCards(); buildInspector(); wireFxInspector(); readColors();
+if (!ON_MOVE) FX.forEach((f, e) => { f.k = FX_DEF[e].slice(); f.l = FX_LFO_DEF.slice(); });
+paintFx();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { readColors(); fxEls.forEach((d) => { d.col = null; d.still = false; }); });
 if (ON_MOVE) {
   openWs();

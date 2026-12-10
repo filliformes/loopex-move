@@ -152,7 +152,7 @@ FXSEQ_STEPS 16             NUM_SLOTS 64      MF_NVOICE 12    DRIFT_N 4
   the manager has no CORS. Feed: the sio worker writes `live.json` + `wNN.bin` (512 cols max/min) to
   `/data/UserData/schwung/loopex-live` → symlink to `/dev/shm/loopex-live` (`live_setup/live_dump/live_wave`),
   ~10 Hz, ONLY while `webWatch` was set in the last 6 s. The page sends set_param over `/ws/remote-ui`
-  (`overtake_dsp:webWatch|webLoad|cmd`) and never subscribes to the tool feed (that pulls the whole state
+  (`overtake_dsp:webWatch|webLoad|cmd|webSet|webPfx|webPfl|webG`; `webG` "key=value" sets a global (the `LIVE_GKEYS` list, minus sessSlot) or an FX-seq step key (fxstep/fxstepn/fxext/fxchance/fxseqClear) through its own setter and bumps `webRev`, which makes ui.js re-read knobs, menus and the step mirror; `live.json` carries `g` (globals as get_param strings), `sq` (fxstepN strings) and `lv` (in/out peaks)) and never subscribes to the tool feed (that pulls the whole state
   blob on the callback); `rui_poll` answers a constant rev for the same reason. `webLoad` "N:P:/path" →
   loop_clear (Undo) on the callback, sio job 5 reads the WAV (16-bit; the page converts everything).
   `webSet` "N:v_key:value" runs that loop-page setter on loop N (selTrack swapped around the call) and bumps

@@ -623,7 +623,7 @@ typedef struct {
     la_in_shm_t *laShm; int laFd; uint32_t laRead; int laSlotCur;   /* Link Audio track source (OG Move tracks) */
     bpa_shm_t *bpaShm; int bpaFd; uint32_t bpaRead; int bpaSlotCur; /* Schwung published stems source */
     float selfPrevL[128], selfPrevR[128];  /* last block's own output, subtracted when recording the master (feedback guard) */
-    double inputPeakL,inputPeakR;
+    double inputPeakL,inputPeakR, outPeakL,outPeakR;   /* outPeak: the final output, for Loopex Live's meter */
     Voice voice[NUM_VOICES];
     Biquad masterLo[3],masterHi[3];
     /* Global FX: two selectable send buses (0=Delay 1=Reverb 2=Chorus) + Macro1/Macro2/Drift */
@@ -951,6 +951,19 @@ static void live_wave(loopex_t *s, int i){
     if(len>0 && live_write(nm,out,sizeof out)) s->wvRev[i]++;
     else if(len<=0) s->wvRev[i]++;   /* empty: the page clears it */
 }
+/* The global menus Loopex Live shows (read-only): every key the Move's menus edit, read back with get_param
+ * (pure reads; the worker reads them racily, which is fine for a display). Trigger keys are left out. */
+static const char *const LIVE_GKEYS[]={
+    "inputMonitor","preamp","inputGain","tapeDrive","tapeWow","tapeFlut","tapeNoise","tapeGen",
+    "tapeLoCut","tapeHF","inLowFreq","inLow","inMid","inMidFreq","inHigh","inHighFreq",
+    "sendAType","sendAM1","sendAM2","sendADrift","sendBType","sendBM1","sendBM2","sendBDrift",
+    "stMix","stStep","stOdds","stSize","stKind","stReach",
+    "mfCut","mfReso","mfMode","mClock","mClockMode","mClockSpot","perfTrem","perfTremRate",
+    "armThresh","overdubMode","loopFiltMode","rootNote","inChan","inSource","midiIn","midiOut",
+    "masterVol","masterLoCut","masterHiCut","punchWidth","masterEQ","globalSat","masterGlue","tapeLimit",
+    "dynMode","dynSense","dynSize","dynSpread","dynError","dynSustain",
+    "syncMode","sessSlot","fxseqRun","fxseqSpeed","fxseqLen","fxseqGate","fxseqSwing","fxseqDir",
+    "driftAmt","driftRate","driftSize","driftFb","driftSupr","driftBlur","driftDamp","driftMix" };
 static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watches */
     if(!s->liveOk) return;
     long blk=s->blockNo;
@@ -962,7 +975,7 @@ static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watch
         if((live && (changed || s->liveSeq-s->wvAt[i]>=5)) || (!live && changed)){
             s->wvBuf[i]=v->bufferL; s->wvLen[i]=v->loopLen; s->wvState[i]=st; s->wvAt[i]=(int)s->liveSeq;
             live_wave(s,i); } }
-    static char js[24576]; int p=0; struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
+    static char js[32768]; int p=0; struct timespec ts; clock_gettime(CLOCK_MONOTONIC,&ts);
     #define LJ(...) do{ if(p<(int)sizeof js) p+=snprintf(js+p,sizeof js-(size_t)p,__VA_ARGS__); }while(0)
     LJ("{\"rev\":%d,\"t\":%lld,\"seq\":%ld,\"bpm\":%.2f,\"sync\":%d,\"beat\":%.4f,\"sel\":%d,\"dyn\":%d,\"io\":%d,\"ld\":[%ld,%d],\"v\":[",
        s->webRev, (long long)ts.tv_sec*1000+ts.tv_nsec/1000000, s->liveSeq, s->bpm, s->sync, s->beatPos, s->selTrack, s->dynMode,
@@ -996,7 +1009,18 @@ static void live_dump(loopex_t *s){   /* WORKER, ~10 Hz, only while a page watch
         LJ("%s{\"a\":%.3f,\"r\":%d,\"pr\":%.3f,\"k\":[%.3f,%.3f,%.3f,%.3f],\"l\":[%.3f,%.3f,%.3f,%.3f],\"u\":%d,\"q\":%d}", e?",":"", env, rel, pr,
            (double)P[0],(double)P[1],(double)P[2],(double)P[3], (double)Q[0],(double)Q[1],(double)Q[2],(double)Q[3],
            (int)s->fx.userHeld[e], (int)s->fx.seqHeld[e]); }
-    LJ("],\"pfx\":\"%s\",\"fx\":[%d,%d,%d]}", pfx_name(s->punchFxId), s->fx.run, s->fx.pos, s->fx.len);
+    LJ("],\"pfx\":\"%s\",\"fx\":[%d,%d,%d]", pfx_name(s->punchFxId), s->fx.run, s->fx.pos, s->fx.len);
+    /* the global menus, the FX sequencer pattern (ui.js's fxstepN format) and the in/out peak meters */
+    { char vb[320]; LJ(",\"g\":{"); int first=1;
+      for(int i=0;i<(int)(sizeof LIVE_GKEYS/sizeof LIVE_GKEYS[0]);i++){
+          int r=get_param(s,LIVE_GKEYS[i],vb,(int)sizeof vb); if(r<=0||r>=(int)sizeof vb) continue;
+          int ok=1; for(int c=0;c<r;c++) if(vb[c]=='"'||vb[c]=='\\'||(unsigned char)vb[c]<32){ ok=0; break; } if(!ok) continue;
+          LJ("%s\"%s\":\"%s\"", first?"":",", LIVE_GKEYS[i], vb); first=0; }
+      LJ("},\"sq\":[");
+      for(int i=0;i<FXSEQ_STEPS;i++){ char k[12]; snprintf(k,sizeof k,"fxstep%d",i);
+          int r=get_param(s,k,vb,(int)sizeof vb); if(r<0||r>=(int)sizeof vb){ vb[0]=0; }
+          LJ("%s\"%s\"", i?",":"", vb); }
+      LJ("],\"lv\":[%.4f,%.4f,%.4f,%.4f]}", s->inputPeakL, s->inputPeakR, s->outPeakL, s->outPeakR); }
     #undef LJ
     if(p<(int)sizeof js) live_write("live.json",js,(size_t)p);
 }
@@ -3827,6 +3851,9 @@ static void render_block(void *inst, int16_t *out_interleaved_lr, int frames) {
         out_interleaved_lr[n*2+1]=lb_quant16(lb_clampd(mixR,-1.0,1.0),&s->outDitRng);
         PROF(5);
     }
+    { double pl=s->outPeakL*0.95, pr=s->outPeakR*0.95;   /* output peak meter, same ~50 ms decay as the input's */
+      for(int n=0;n<frames&&n<128;n++){ double a=fabs((double)s->selfPrevL[n]), b=fabs((double)s->selfPrevR[n]); if(a>pl)pl=a; if(b>pr)pr=b; }
+      s->outPeakL=pl; s->outPeakR=pr; }
     lcxl_leds(s);   /* mirror loop state to the LaunchControl XL LEDs (when MIDI Out is on) */
     /* Process the two Palette send buses over the whole block (result feeds the next block) */
     { float bt=s->sync?(float)punch_beat():0.0f, rt=(float)s->rootNote;   /* Resonate's key, Afterimage's grid */
@@ -4002,6 +4029,15 @@ static void set_param(void *inst, const char *key, const char *val) {
         char k2[24]; memcpy(k2,c1+1,(size_t)(c2-c1-1)); k2[c2-c1-1]=0;
         int keep=s->selTrack; s->selTrack=vi+1; set_param(s,k2,c2+1); s->selTrack=keep;   /* the v_ setters act on the selected loop */
         s->webRev++; return; }   /* Loopex Live is looking: keep the snapshot coming */
+    if(strcmp(key,"webG")==0){   /* "key=value": a global menu param or an FX-sequencer edit from Loopex Live, through its own setter */
+        const char *eq=strchr(val,'='); if(!eq||eq==val||eq-val>=24) return;
+        char k2[24]; memcpy(k2,val,(size_t)(eq-val)); k2[eq-val]=0;
+        static const char *const SEQK[]={"fxstep","fxstepn","fxext","fxchance","fxseqClear"};
+        int ok=0;
+        for(int i=0;i<(int)(sizeof LIVE_GKEYS/sizeof LIVE_GKEYS[0])&&!ok;i++) ok=(strcmp(k2,LIVE_GKEYS[i])==0);
+        for(int i=0;i<(int)(sizeof SEQK/sizeof SEQK[0])&&!ok;i++) ok=(strcmp(k2,SEQK[i])==0);
+        if(!ok||strcmp(k2,"sessSlot")==0) return;   /* the slot belongs to ui.js (its local knob), not settable here */
+        set_param(s,k2,eq+1); s->webRev++; return; }
     if(strcmp(key,"webLoad")==0){   /* "N:P:/data/UserData/.../x.wav" - loop N (1-16), P = 1 play after loading */
         int vi=atoi(val)-1; const char *c1=strchr(val,':'); const char *c2=c1?strchr(c1+1,':'):NULL;
         if(vi<0||vi>=NUM_VOICES||!c2) return;

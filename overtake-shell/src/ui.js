@@ -1536,7 +1536,7 @@ globalThis.tick = function () {
     if (dynOn && !confirmDynFull && tickCount % 6 === 2 && gp('dynFull') === '1') {   /* parked on a full range: ask */
         if (menu !== 4) openMenu(4); confirmDynFull = true; popupWas = true; setMsg('all pads full'); dirty = true; }   /* opened by the sampler: its first detent answers */
     if (confirmDynFull && tickCount % 6 === 2 && gp('dynFull') === '0') { confirmDynFull = false; popupWas = false; setMsg('pad freed - Dynamic resumes'); dirty = true; }   /* a Sustain freed a pad */
-    if (tickCount % 15 === 7) { const r = gp('webRev'); if (r && r !== webRevSeen) { const first = webRevSeen === null; webRevSeen = r; if (!first) { reloadPunchVals(); needReload = true; menuReload = true; dirty = true; } } }   /* Loopex Live changed a knob */
+    if (tickCount % 15 === 7) { const r = gp('webRev'); if (r && r !== webRevSeen) { const first = webRevSeen === null; webRevSeen = r; if (!first) { reloadPunchVals(); pollSeqMirror(); clkMusic = (gp('mClockMode') !== 'Free'); setButtonLED(MoveDelete, seqRun ? WhiteLedBright : WhiteLedDim, true); needReload = true; menuReload = true; dirty = true; } } }   /* Loopex Live changed a knob, a global or the FX sequencer */
     if (tickCount % 15 === 11) { const m = gp('syncMode'); if (m) { const on = (m === 'SYNC'); if (on !== syncOn) { syncOn = on; needReload = true; menuReload = true; dirty = true; pollGrid(); } } }
     if (tickCount % 15 === 4) { const dm = gp('dynMode'); if (dm) { const on = dm !== 'Off'; if (on) dynLast = dm; if (on !== dynOn) { dynOn = on; paintNav(); } } }
     if (tickCount % 15 === 9) { const m = parseFloat(gp('driftMix')); const on = !isNaN(m) && m > 0.1;

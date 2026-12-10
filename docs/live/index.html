@@ -91,12 +91,13 @@ main#grid, .fxgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1
 .top .ic.clr.armed { color: #fff; background: var(--rec); border-color: var(--rec); }
 .tag.wear { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 40%, var(--line)); }
 canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; background: var(--bg2); cursor: pointer; }
-.meta { display: flex; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; }
+.meta { display: flex; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; line-height: 1.25; }
 .meta b { color: var(--ink); font-weight: 600; }
 .meta .sp { flex: 1; }
 .meta .pos { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* the length gives way first */
 .meta .spd, .meta .pit { flex: none; }
 @container (max-width: 300px) { .meta { gap: 6px; } }
+@container (max-width: 170px) { .top { gap: 4px; } .top .num { display: none; } }
 @container (max-width: 200px) { .meta { gap: 4px; font-size: 10px !important; } }
 .acts { display: flex; gap: 5px; }
 .acts button { padding: 2px 8px; font-size: 12px; }
@@ -262,6 +263,115 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   .ctl { grid-template-columns: 54px minmax(0, 1fr) 52px; gap: 6px; } .ctl label { font-size: 11.5px; } .ctl .val { font-size: 10.5px; }
   #inCtl .grp { padding: 8px 9px 6px; } .seg button { padding: 1px 5px; font-size: 11px; }
 }
+/* ── monitor: header chips (the global menus), their popovers, the FX sequencer toolbar ── */
+.chips { display: flex; gap: 5px; align-items: center; min-width: 0; flex-wrap: wrap; }
+.chip { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 7px; border-radius: 6px; background: var(--panel); border: 1px solid var(--line);
+  font-family: var(--mono); font-size: 11px; line-height: 1; color: var(--ink); white-space: nowrap; min-width: 0; max-width: 100%; overflow: hidden; }
+.chip .cl { font-size: 9px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); flex: none; }
+.chip .cv { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip.dim .cv { color: var(--faint); }
+.chip.open { border-color: var(--accent); background: var(--panel2); }
+.chip .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--line2); flex: none; }
+.chip .dot.on { background: var(--accent2); box-shadow: 0 0 6px var(--accent2); }
+.chip .dot.blink { background: var(--accent); box-shadow: 0 0 6px var(--accent); animation: blink 1s steps(2) infinite; }
+.mtr { display: inline-flex; flex-direction: column; gap: 2px; width: 30px; flex: none; }
+.mtr i { display: block; position: relative; height: 3px; border-radius: 2px; background: var(--line2); overflow: hidden; }
+.mtr i b { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); background: linear-gradient(to right, var(--accent) 0 72%, var(--warn) 88%, var(--rec) 100%); }
+.chip .db { color: var(--dim); font-size: 10px; min-width: 3.4em; text-align: right; display: none; }
+@media (min-width: 1700px) { .chip .db { display: inline; } }
+#pop { position: fixed; z-index: 20; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 10px 30px rgba(0,0,0,.4);
+  max-width: calc(100vw - 16px); overflow: auto; padding-bottom: 6px; }
+#pop .ph { padding: 8px 14px 0; font-size: 12px; font-weight: 650; }
+#pop .pc { display: grid; }
+#pop .grp { border-top: 0; margin-top: 0; padding: 6px 14px 2px; min-width: 0; }
+#pop .prow, #spop .prow { display: grid; grid-template-columns: 92px minmax(0, 1fr) 54px; align-items: center; gap: 6px; height: 24px; }
+#pop .prow.e, #spop .prow.e { grid-template-columns: 92px minmax(0, 1fr); }
+#pop .prow.ro { grid-template-columns: 92px minmax(0, 1fr); }
+#pop .prow label, #spop .prow label { font-size: 12px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#pop .prow.chg label { color: var(--ink); }
+#pop .prow > span { font-family: var(--mono); font-size: 11.5px; color: var(--ink); white-space: nowrap; text-align: right; overflow: hidden; text-overflow: ellipsis; }
+#pop .prow.ro > span { text-align: left; }
+#pop .prow.na > span, #pop .prow.na label { color: var(--faint); }
+#pop .ph .nodata, #spop .ph .nodata { color: var(--faint); font-weight: 400; margin-left: 8px; }
+#pop .seg, #spop .seg { display: flex; min-width: 0; }
+#pop .seg button { flex: 1 1 auto; min-width: 0; padding: 1px 3px; font-size: 10.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#pop select, #spop select, #seqbar select { width: 100%; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 3px; font-size: 11.5px; height: 21px; }
+#pop input[type=range] { height: 16px; }
+#pop .prow.na input, #pop .prow.na select, #pop .prow.na .seg { opacity: .4; pointer-events: none; }
+#spop { position: fixed; z-index: 21; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 10px 30px rgba(0,0,0,.4); padding: 0 12px 10px; overflow: auto; }
+#spop .ph { padding: 8px 0 4px; font-size: 12px; font-weight: 650; }
+#spop .spl { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
+#spop .sp-note { font-size: 11.5px; color: var(--faint); padding: 2px 0; }
+#spop .sprow { display: flex; align-items: center; gap: 8px; height: 22px; font-size: 12px; }
+#spop .sprow i { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+#spop .sprow span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#spop .sprow .x { width: 22px; height: 20px; padding: 0; line-height: 1; font-size: 15px; color: var(--dim); background: transparent; border-color: transparent; }
+#spop .sprow .x:hover { color: var(--rec); border-color: var(--line2); }
+#spop .spa { display: flex; gap: 6px; margin-top: 8px; }
+#spop .spa button { flex: 1; font-size: 12px; padding: 2px 6px; }
+#spop .spa button.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 650; }
+#seqbar { display: flex; align-items: center; gap: 12px; height: 44px; margin: 0 18px 12px; padding: 0 12px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); min-width: 0; }
+.sb-l { display: flex; align-items: center; gap: 7px; flex: none; font-family: var(--mono); font-size: 11px; letter-spacing: .1em; color: var(--dim);
+  background: transparent; border-color: transparent; padding: 3px 6px; height: 26px; }
+.sb-l.on { color: var(--ink); }
+.sb-run { width: 9px; height: 9px; border-radius: 3px; background: var(--line2); }
+.sb-run.on { background: var(--play); box-shadow: 0 0 8px var(--play); }
+#sbSteps { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: repeat(16, minmax(0, 1fr)); gap: 3px; }
+.st { --c: var(--line2); position: relative; height: 30px; min-width: 0; overflow: hidden; border-radius: 5px; background: var(--panel2); border: 1px solid var(--line); }
+.st.has { border-color: color-mix(in srgb, var(--c) 55%, var(--line)); }
+.st.ext { margin-left: -3px; border-left-color: transparent; border-radius: 0 5px 5px 0; background: color-mix(in srgb, var(--c) 14%, var(--panel2)); }
+.st.ext::after { content: ""; position: absolute; left: 0; right: 4px; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: color-mix(in srgb, var(--c) 55%, transparent); }
+.st.off { opacity: .3; }
+.st.play { border-color: var(--ink); background: color-mix(in srgb, var(--ink) 20%, var(--panel2)); box-shadow: 0 0 0 1px var(--ink); }
+.st .sn { position: absolute; left: 3px; top: 1px; font-family: var(--mono); font-size: 8px; line-height: 1; color: var(--faint); }
+.st .sc { position: absolute; right: 2px; top: 1px; max-width: calc(100% - 14px); overflow: hidden; font-family: var(--mono); font-size: 8px; line-height: 1; color: var(--warn); white-space: nowrap; }
+.st .sd { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; justify-content: center; gap: 2px; }
+.st .sd i { width: 5px; height: 5px; border-radius: 50%; background: var(--c); flex: none; }
+.sb-r { display: flex; align-items: center; gap: 8px; flex: none; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; }
+.sbc { display: inline-flex; align-items: center; gap: 4px; }
+.sbc select { width: auto; }
+.sl, .stp .sv i { font-style: normal; font-size: 9px; letter-spacing: .08em; text-transform: uppercase; color: var(--dim); }
+.stp { display: inline-flex; align-items: center; height: 22px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel2); overflow: hidden; }
+.stp button { border: 0; border-radius: 0; padding: 0 5px; height: 100%; background: transparent; font-size: 13px; line-height: 1; color: var(--dim); }
+.stp .sv { display: inline-flex; align-items: baseline; gap: 4px; padding: 0 3px; cursor: ew-resize; user-select: none; touch-action: none; align-self: center; }
+.stp .sv b { min-width: 3.1em; text-align: right; color: var(--ink); font-weight: 600; font-size: 11px; }
+.stp.na { opacity: .4; pointer-events: none; }
+.sb-clr { height: 22px; padding: 0 8px; font-size: 11px; }
+.sb-clr.armed { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 650; }
+.st { cursor: pointer; }
+.st.edit { box-shadow: 0 0 0 1px var(--accent); }
+.st.drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); box-shadow: 0 0 0 2px var(--accent); }
+.st.flash { animation: stflash .45s; }
+@keyframes stflash { 0%, 60% { box-shadow: 0 0 0 2px var(--rec); background: color-mix(in srgb, var(--rec) 30%, var(--panel2)); } 100% { box-shadow: none; } }
+.fx.dragging { opacity: .55; }
+body.dragging #seqbar { border-color: var(--accent); }
+@media (max-width: 1500px) { .sbc .sl { display: none; } }
+@media (max-width: 1250px) { .sb-r { gap: 5px; } #seqbar { gap: 8px; } .stp button { padding: 0 4px; } }
+@media (max-width: 1100px) { #seqbar { margin: 0 12px 12px; } }
+@media (max-width: 560px) { #seqbar { flex-wrap: wrap; height: auto; padding: 6px 10px; } #sbSteps { flex-basis: 100%; order: 3; } .sb-r { margin-left: auto; } }
+@media (min-width: 1101px) and (min-height: 600px) {
+  aside#insp { margin-bottom: 8px; }
+  #seqbar { flex: none; margin-bottom: 10px; }
+}
+@media (min-width: 1101px) and (min-height: 600px) and (max-height: 760px) {
+  aside#insp { height: clamp(176px, 27vh, 340px); margin-top: 6px; margin-bottom: 6px; }
+  #seqbar { height: 40px; margin-bottom: 6px; }
+  .st { height: 26px; }
+  header { padding-top: 5px; padding-bottom: 5px; }
+}
+@media (min-width: 1101px) and (max-width: 1699px) { .h-hint { display: none; } }
+@media (min-width: 1101px) and (min-height: 600px) and (max-height: 700px) {
+  aside#insp { height: 194px; }
+  aside#insp .in-win .hint { display: none; }
+}
+@media (min-width: 1101px) and (max-width: 1499px) {
+  header { gap: 10px; } #toMove, .brand span { display: none; }
+  .chips { gap: 3px; } .chip { padding: 0 5px; gap: 4px; font-size: 10.5px; } .chip .mtr { width: 22px; }
+}
+@media (min-width: 1101px) and (min-height: 600px) and (max-height: 760px) {
+  aside#insp .ctl { height: 19px; } aside#insp .grp h4 { margin-bottom: 2px; line-height: 1.2; }
+  #inCtl .grp, #fxCtl .grp { padding-top: 4px; padding-bottom: 2px; }
+}
 </style>
 </head>
 <body>
@@ -269,6 +379,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   <div class="brand"><b>Loop</b>ex <span>Live</span></div>
   <div class="badge" id="badge"><i></i><span id="badgeText">…</span></div>
   <div class="transport" id="transport" hidden><span>Tempo <b id="bpm">–</b></span><span id="modeWrap">Mode <b id="mode">–</b></span><span id="barWrap" hidden>Bar <b id="bar">–</b></span></div>
+  <div class="chips" id="chips" hidden></div>
   <div class="grow"></div>
   <span class="h-hint">Drop audio on a loop, or <b>Load</b>: any format, up to 45 s · <a href="../">manual</a></span>
   <a id="toMove" href="#" hidden>Open on your Move ↗</a>
@@ -282,7 +393,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
     <main id="grid"></main>
   </div>
   <div class="half">
-    <div class="sec-h"><b>Punch-in FX</b><span>right pads</span><span class="grow"></span><span class="seq" id="seqInfo"></span></div>
+    <div class="sec-h"><b>Punch-in FX</b><span title="Drag a card by its header onto an FX sequencer step to add it to the pattern">right pads</span><span class="grow"></span><span class="seq" id="seqInfo"></span></div>
     <div class="fxgrid" id="fxgrid"></div>
   </div>
 </div>
@@ -304,6 +415,13 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
   </div>
   <div id="fxCtl" hidden></div>
 </aside>
+<div id="seqbar" title="The FX sequencer pattern. Click a step to edit it, drag a punch-FX card onto a step (Shift or Alt: replace), drag a step onto another to copy it, right-click a step to clear it.">
+  <button class="sb-l" id="sbRunBtn" title="Run / stop the FX sequencer"><i class="sb-run" id="sbRun"></i><span>FX SEQ</span></button>
+  <div id="sbSteps"></div>
+  <div class="sb-r" id="sbCtl"></div>
+</div>
+<div id="pop" hidden></div>
+<div id="spop" hidden></div>
 
 <footer>
   <span>Drop audio on a loop, or use <b>Load</b>. Any format your browser plays; it becomes 44.1 kHz 16-bit stereo, up to 45 s. What was on the loop goes to Undo.</span>
@@ -380,6 +498,7 @@ function buildFx() {
     el.addEventListener('mouseenter', () => { fxEls[e].hover = true; });
     el.addEventListener('mouseleave', () => { fxEls[e].hover = false; });
     el.style.order = movePos(e);
+    wireFxDrag(el, e);
     g.append(el);
     fxEls.push({ el, cv: el.querySelector('canvas.scene'), glow: el.querySelector('.glow'), who: el.querySelector('.who'), kb: [...el.querySelectorAll('.kn b')], pr: el.querySelector('.pr') });
   }
@@ -825,6 +944,7 @@ function intake(snap, now) {
   if (snap.p) { snap.p.forEach((p, e) => Object.assign(FX[e], p)); FXG.pfx = snap.pfx || FXG.pfx;
     for (const e of [...PLAY.latched]) if (!FX[e].u && performance.now() - (PLAY.at[e] || 0) > 1500) PLAY.latched.delete(e);   /* turned off on the Move */
     if (snap.fx) { FXG.run = snap.fx[0]; FXG.pos = snap.fx[1]; FXG.len = snap.fx[2] || 16; } paintFx(); }
+  monIntake(snap);
 }
 
 
@@ -1314,7 +1434,7 @@ function demoTick(now) {
     if (Math.sin(t * 0.4 + 2) > 0.4) hold(4, Math.min(1, (Math.sin(t * 0.4 + 2) - 0.4) * 4), 0.3, 1, 0);
     hold(15, 1, 0.2 + 0.2 * Math.sin(t), 0, 0); FX[15].r = 0;
     for (const e of new Set([...PLAY.held, ...PLAY.latched])) hold(e, 1, PLAY.press[e], 1, 0);
-    paintFx();
+    paintFx(); demoMon();
   }
   G.beat += dt / 1000 * G.bpm / 60;
   for (let i = 0; i < NV; i++) {
@@ -1484,8 +1604,482 @@ function wireFxInspector() {
   $('fxReset').onclick = () => { const e = insFx; for (let j = 0; j < 4; j++) { setFx('k', e, j, FX_DEF[e][j]); setFx('l', e, j, FX_LFO_DEF[j]); } if (ON_MOVE) flushFx(); paintFxInspector(); };
 }
 
+/* ═══ MONITOR (read-only): the global menus as header chips + popovers, the FX sequencer as a toolbar ═══
+ * Fed by three snapshot fields: g (menu values as strings), sq (16 step mirrors), lv (peak levels).
+ * Labels, ranges and display maths are ported from overtake-shell/src/ui.js (MENU_DEFS, knobInfo, FULL_NAMES). */
+const CHANCE_NAMES = ['Always', '10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', 'LikeLast', 'P1 S1', 'P2 S1', 'S1 P1'];
+const CHANCE_SHORT = { LikeLast: 'Last', 'P1 S1': 'P1S1', 'P2 S1': 'P2S1', 'S1 P1': 'S1P1' };
+const NOTE_N = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = (m) => { m = Math.round(m); return NOTE_N[((m % 12) + 12) % 12] + (Math.floor(m / 12) - 1); };   /* 60 = C4 */
+const STUMBLE_NOTES = ['1/32', '1/16T', '1/16', '1/8T', '1/8', '1/4T', '1/4', '1/2', '1 bar'], DRIFT_NOTES = ['8 bars', '4 bars', '2 bars', '1 bar', '1/2', '1/4', '1/8', '1/16'];
+const MCLK_SEMI = [-24, -19, -17, -12, -7, -5, 0, 5, 7, 12, 17, 19, 24];
+const MD = {};   /* key -> { l: label, lo, hi, e: enum, i: integer } */
+const mf = (k, l, lo = 0, hi = 1) => { MD[k] = { l, lo, hi }; return k; };
+const me = (k, l) => { MD[k] = { l, e: 1 }; return k; };
+const mi = (k, l, lo, hi) => { MD[k] = { l, lo, hi, i: 1 }; return k; };
+const POP_MENUS = {
+  input: { t: 'Input', cols: [
+    ['Input Tape', [me('preamp', 'Tape Style'), mf('inputMonitor', 'Monitor'), mf('inputGain', 'Input Gain', 0, 2), mf('tapeDrive', 'Tape Drive'), mf('tapeWow', 'Tape Wow'), mf('tapeFlut', 'Tape Flutter'),
+      mf('tapeNoise', 'Tape Noise'), mf('tapeGen', 'Generations')]],
+    ['Input EQ', [mf('tapeLoCut', 'Tape Lo Cut'), mf('tapeHF', 'Tape HF Loss'), mf('inLowFreq', 'Low Freq'), mf('inLow', 'Input Low', -1, 1), mf('inMid', 'Input Mid', -1, 1), mf('inMidFreq', 'Input Mid Freq'),
+      mf('inHigh', 'Input High', -1, 1), mf('inHighFreq', 'Input High Freq')]],
+    ['Source', [me('inSource', 'Input Source'), me('inChan', 'Input Channels'), '_inL', '_inR']]] },
+  send: { t: 'Send FX', cols: [
+    ['Send A', [me('sendAType', 'Send A FX'), mf('sendAM1', 'Send A Amount'), mf('sendAM2', 'Send A Macro'), mf('sendADrift', 'Send A Drift')]],
+    ['Send B', [me('sendBType', 'Send B FX'), mf('sendBM1', 'Send B Amount'), mf('sendBM2', 'Send B Macro'), mf('sendBDrift', 'Send B Drift')]]] },
+  perf: { t: 'Perform', cols: [
+    ['Stumble', [mf('stMix', 'Stumble Mix'), mf('stStep', 'Stumble Step'), mf('stOdds', 'Stumble Odds'), mf('stSize', 'Stumble Size'), me('stKind', 'Stumble Kind'), mf('stReach', 'Stumble Reach')]],
+    ['Master filter + clock', [mf('mfCut', 'Master Cut'), mf('mfReso', 'Master Reso'), me('mfMode', 'Filter Mode'), mf('mClock', 'Master Clock'), me('mClockMode', 'Clock Mode'), me('mClockSpot', 'Clock Spot')]],
+    ['Pump', [mf('perfTrem', 'Pump Depth'), mf('perfTremRate', 'Pump Rate')]]] },
+  out: { t: 'Settings', cols: [
+    ['Behaviour + I/O', [mf('armThresh', 'Arm Threshold'), me('overdubMode', 'Overdub Mode'), me('loopFiltMode', 'Loop Filter'), mi('rootNote', 'Root Note', 24, 96), me('inChan', 'Input Channels'), me('inSource', 'Input Source'),
+      me('midiIn', 'MIDI In'), me('midiOut', 'MIDI Out (LCXL LEDs)')]],
+    ['Output', [mf('masterVol', 'Master Volume', 0, 1.5), mi('masterLoCut', 'Master Lo Cut', 20, 1000), mi('masterHiCut', 'Master Hi Cut', 1000, 20000), mf('punchWidth', 'Punch Width'), me('masterEQ', 'Character'),
+      mf('globalSat', 'Global Sat', 0, 2), mf('masterGlue', 'Glue Comp'), mf('tapeLimit', 'Tape Limiter')]],
+    ['Level', ['_outL', '_outR']]] },
+  dyn: { t: 'Dynamic', cols: [
+    ['Dynamic', [me('dynMode', 'Dynamic Mode'), mf('dynSense', 'Sense'), me('dynSize', 'Capture Size'), mi('dynSpread', 'Spread', 1, 16), mf('dynError', 'Error'), mf('dynSustain', 'Sustain')]]] },
+  drift: { t: 'Drift', cols: [
+    ['Drift', [mf('driftAmt', 'Drift'), mf('driftRate', 'Rate'), mf('driftSize', 'Size'), mf('driftFb', 'Feedback'), mf('driftSupr', 'Suppress'), mf('driftBlur', 'Blur'), mf('driftDamp', 'Damp'), mf('driftMix', 'Mix')]]] },
+  sess: { t: 'Session', cols: [
+    ['Sessions', [mi('sessSlot', 'Session Slot', 1, 64), me('syncMode', 'Loop Mode')]],
+    ['FX Seq', [me('fxseqRun', 'FX Seq Run'), me('fxseqSpeed', 'Step Speed'), mi('fxseqLen', 'Pattern Length', 1, 16), mf('fxseqGate', 'Gate', 0.1, 1), mf('fxseqSwing', 'Swing', 0.5, 0.75), me('fxseqDir', 'Direction')]]] },
+};
+const MON = { g: {}, sq: [], lv: [0, 0, 0, 0], seen: false };
+const gn = (k) => { const x = parseFloat(MON.g[k]); return isFinite(x) ? x : 0; };
+const mpct = (x) => Math.round(x * 100) + '%';
+function pfxMacro(fx, v, sync) {   /* ui.js pfxMacroDisp */
+  if (fx === 'Resonate') return RES_CHORDS[Math.max(0, Math.min(7, Math.floor(v * 7.999)))];
+  if (fx === 'Afterimage') return sync ? AFT_NOTES[Math.max(0, Math.min(7, Math.floor(v * 7.999)))] : Math.round(60 * Math.pow(1600 / 60, v)) + 'ms';
+  if (fx === 'Tunnel') return Math.round(10 * Math.pow(2, v * 4.32)) + 'ms';
+  return null;
+}
+const gHz = (f) => f >= 1000 ? (f / 1000).toFixed(f < 10000 ? 1 : 0) + ' kHz' : Math.round(f) + ' Hz';
+function fmtG(k) {   /* the value of one menu key, as the Move would show it (percent where the Move shows a bare 0..1) */
+  const s = MON.g[k]; if (s === undefined || s === null) return '–';
+  const d = MD[k]; if (!d || d.e) return String(s);
+  const raw = parseFloat(s); if (!isFinite(raw)) return String(s);
+  const sync = MON.g.syncMode === 'SYNC';
+  switch (k) {
+    case 'rootNote': return noteName(raw);
+    case 'masterLoCut': return Math.round(raw) + ' Hz';
+    case 'masterHiCut': return raw >= 1000 ? (raw / 1000).toFixed(raw % 1000 ? 1 : 0) + ' kHz' : Math.round(raw) + ' Hz';
+    case 'sessSlot': case 'fxseqLen': case 'dynSpread': return String(Math.round(raw));
+    case 'sendAM2': case 'sendBM2': { const m = pfxMacro(MON.g[k === 'sendAM2' ? 'sendAType' : 'sendBType'], raw, sync); if (m) return m; break; }
+    case 'mClock': {
+      const semis = (raw - 0.5) * 48;
+      if (MON.g.mClockMode === 'Music') { let sn = MCLK_SEMI[0]; for (const v of MCLK_SEMI) if (Math.abs(v - semis) < Math.abs(sn - semis)) sn = v; return (sn > 0 ? '+' : '') + sn + 'st'; }
+      return (Math.abs(semis) < 0.5 ? '1.00' : Math.pow(2, semis / 12).toFixed(2)) + 'x'; }
+    case 'stStep': if (sync) return STUMBLE_NOTES[Math.max(0, Math.min(8, Math.floor(raw * 8.999)))]; break;
+    case 'driftRate': if (sync) return DRIFT_NOTES[Math.max(0, Math.min(7, Math.floor(raw * 7.999)))]; break;
+    /* Input EQ: the DSP's own maths (loopex.c input EQ: shelves ±15 dB, peak ±12 dB, log sweeps) */
+    case 'inLow': case 'inHigh': case 'inMid': { const db = raw * (k === 'inMid' ? 12 : 15); return (Math.abs(db) < 0.05 ? '0.0' : (db > 0 ? '+' : '') + db.toFixed(1)) + ' dB'; }
+    case 'inLowFreq': return gHz(40 * Math.pow(10, raw));
+    case 'inMidFreq': return gHz(150 * Math.pow(7000 / 150, raw));
+    case 'inHighFreq': return gHz(3000 * Math.pow(5, raw));
+    case 'tapeLoCut': return raw <= 0.01 ? 'off' : gHz(20 * Math.pow(40, raw));
+    case 'tapeHF': return raw >= 0.99 ? 'off' : gHz(2000 * Math.pow(10, raw));
+    case 'dynSense': return Math.round(-60 + 54 * raw) + ' dB';
+    case 'dynError': return Math.round(raw * 100) + '%';
+    case 'dynSustain': {
+      if (raw >= 0.99) return 'never';
+      if (sync) { const b = Math.max(1, Math.round(Math.pow(64, raw))); return b + (b === 1 ? ' bar' : ' bars'); }
+      const sec = Math.pow(60, raw); return (sec < 10 ? sec.toFixed(1) : String(Math.round(sec))) + ' s'; }
+    case 'fxseqGate': return raw >= 0.99 ? 'Hold' : mpct(raw);
+    case 'fxseqSwing': return Math.round((raw - 0.5) * 200) + '%';
+  }
+  if (d.i) return String(Math.round(raw));
+  if (d.lo < 0) return (raw > 0 ? '+' : '') + Math.round(raw * 100) + '%';
+  return mpct(raw);
+}
+const dbOf = (x) => (x > 1e-5 ? 20 * Math.log10(x) : -Infinity);
+const dbTxt = (x) => { const d = dbOf(x); return d === -Infinity ? '-∞' : d.toFixed(1); };
+function rowText(k) {
+  if (k[0] === '_') { const i = { _inL: 0, _inR: 1, _outL: 2, _outR: 3 }[k]; return [(k[1] === 'i' ? 'Input ' : 'Output ') + (i & 1 ? 'R' : 'L') + ' peak', dbTxt(MON.lv[i]) + ' dBFS']; }
+  return [MD[k].l, fmtG(k)];
+}
+const CHIPS = [['in', 'IN', 'input'], ['a', 'A', 'send'], ['b', 'B', 'send'], ['dr', 'DRIFT', 'drift'], ['dy', 'DYN', 'dyn'], ['pf', 'PERF', 'perf'], ['out', 'OUT', 'out'], ['se', 'SESS', 'sess']];
+const chipEl = {};
+function buildChips() {
+  const host = $('chips');
+  for (const [id, label, menu] of CHIPS) {
+    const b = document.createElement('button'); b.className = 'chip dim'; b.dataset.menu = menu;
+    b.innerHTML = `<span class="cl">${label}</span>` + (id === 'dr' || id === 'dy' ? '<i class="dot"></i>' : '') + '<span class="cv">–</span>' +
+      (id === 'in' || id === 'out' ? '<span class="mtr"><i><b></b></i><i><b></b></i></span><span class="db"></span>' : '');
+    b.title = POP_MENUS[menu].t + ' (click for all values)';
+    b.addEventListener('click', (ev) => { ev.stopPropagation(); popToggle(menu, b); });
+    host.append(b);
+    chipEl[id] = { b, cv: b.querySelector('.cv'), dot: b.querySelector('.dot'), bars: [...b.querySelectorAll('.mtr b')], db: b.querySelector('.db'), last: '' };
+  }
+}
+const dbFrac = (x) => { const d = dbOf(x); return d === -Infinity ? 0 : Math.max(0, Math.min(1, (d + 60) / 60)); };
+function setChip(id, text, dim, title) {
+  const c = chipEl[id]; if (c.last !== text + '|' + dim) { c.last = text + '|' + dim; c.cv.textContent = text; c.b.classList.toggle('dim', !!dim); }
+  if (title !== undefined && c.b.dataset.t !== title) { c.b.dataset.t = title; c.b.title = title; }
+}
+function meter(id, a, b) {
+  const c = chipEl[id]; c.bars[0].style.clipPath = `inset(0 ${(1 - dbFrac(a)) * 100}% 0 0)`; c.bars[1].style.clipPath = `inset(0 ${(1 - dbFrac(b)) * 100}% 0 0)`;
+  c.db.textContent = dbTxt(Math.max(a, b));
+}
+function monChips() {
+  const g = MON.g, lv = MON.lv;
+  setChip('in', `${g.inSource || '–'}·${g.preamp || '–'}`, g.inSource === 'Line' && g.preamp === 'Clean',
+    `Input: ${g.inSource || '–'}, tape ${g.preamp || '–'}. Peak L ${dbTxt(lv[0])} / R ${dbTxt(lv[1])} dBFS (click for all values)`);
+  meter('in', lv[0], lv[1]);
+  for (const [id, T, A] of [['a', 'sendAType', 'sendAM1'], ['b', 'sendBType', 'sendBM1']]) {
+    const off = !g[T] || g[T] === 'Off'; setChip(id, off ? (g[T] ? 'Off' : '–') : `${g[T]} ${fmtG(A)}`, off);
+  }
+  const dEng = gn('driftAmt') > 0 && gn('driftMix') > 0;
+  setChip('dr', fmtG('driftMix'), !dEng); chipEl.dr.dot.classList.toggle('on', dEng);
+  const dyOn = !!g.dynMode && g.dynMode !== 'Off';
+  setChip('dy', dyOn ? `${g.dynMode} ${fmtG('dynSpread')}` : (g.dynMode ? 'Off' : '–'), !dyOn); chipEl.dy.dot.classList.toggle('blink', dyOn);
+  const pf = [];
+  if (gn('stMix') > 0) pf.push('Stumble');
+  if (gn('perfTrem') > 0) pf.push('Pump');
+  if (g.mfCut !== undefined && gn('mfCut') < 0.99) pf.push('Filter');                 /* 1.0 = wide open = neutral */
+  if (g.mClock !== undefined && Math.abs(gn('mClock') - 0.5) > 0.005) pf.push('Clock');   /* 0.5 = 1.00x = neutral */
+  setChip('pf', pf.length ? pf.join(' ') : '—', !pf.length);
+  const outOn = !!g.masterEQ && (g.masterEQ !== 'Off' || gn('masterGlue') > 0 || gn('tapeLimit') > 0 || gn('globalSat') > 0);
+  setChip('out', g.masterEQ || '–', !outOn,
+    `Settings: Character ${g.masterEQ || '–'}. Peak L ${dbTxt(lv[2])} / R ${dbTxt(lv[3])} dBFS (click for all values)`);
+  meter('out', lv[2], lv[3]);
+  setChip('se', g.sessSlot !== undefined ? 'slot ' + fmtG('sessSlot') : '–', g.sessSlot === undefined);
+}
+/* ── editing: the popovers' rows are controls. An edit is applied to MON.g at once, queued (one send per key per
+ * 40 ms while dragging) as "webG" = "key=value" (the key's own DSP setter; the Move's screen re-reads its knobs),
+ * and held for GHOLD ms against stale snapshots, like the loop knobs and fxLocal. Option lists = ui.js MENU_DEFS. ── */
+const MF_MODES = ['Clean', 'SEM', 'MS-20', 'Steiner', 'Ladder4', 'Ladder2', 'Ladder1', 'Prophet', 'Oberheim', 'Diode', 'K35', 'Vintage'];
+const G_ENUM = {
+  preamp: ['Tapeless', 'Clean', 'Cass1', 'Cass2', 'VHS1', 'VHS2', 'Reel15', 'Reel7', 'Reel3', '4trk', 'Porta', 'Dub', 'Warp'],
+  inSource: ['Line', 'Master', 'S1', 'S2', 'S3', 'S4', 'M1', 'M2', 'M3', 'M4', 'Self'], inChan: ['Stereo', 'Left', 'Right', 'Sum'],
+  sendAType: PFX_LIST, sendBType: PFX_LIST, stKind: ['Tumble', 'Stutter', 'Reverse', 'Tape', 'Gate', 'Crush'],
+  mfMode: MF_MODES, mClockMode: ['Music', 'Free'], mClockSpot: ['Pre', 'Post'],
+  overdubMode: ['Replace', 'Multiply', 'Disint'], loopFiltMode: MF_MODES, midiIn: ['Off', 'Keys', 'Ctrl'], midiOut: ['Off', 'On'],
+  masterEQ: ['Off', '962', 'Air', 'SSL', 'Neve', 'Trident', 'Studer', 'API', 'Ampex', 'MPC', 'S950', 'SP12', 'Emu'],
+  dynMode: ['Off', 'Level', 'Onset', 'Phrase', 'Clock'], dynSize: ['1/16', '1/8', '1/4', '1/2', '1 bar', '2 bars', '4 bars', '8 bars', 'Free'],
+  syncMode: ['ASYNC', 'SYNC'], fxseqRun: ['Off', 'On'], fxseqSpeed: ['1/32', '1/16', '1/8T', '1/8', '1/4', '1/2', '1'], fxseqDir: ['Fwd', 'Bwd', 'Ping', 'Rand'] };
+/* the DSP's own defaults (loopex.c init, s->x=...); a key missing here has no double-click reset */
+const GDEF = { inputMonitor: 0.5, inputGain: 1, tapeDrive: 0, tapeWow: 0, tapeFlut: 0, tapeNoise: 0.5, tapeGen: 0, tapeLoCut: 0, tapeHF: 1,
+  inLowFreq: 0.39794, inLow: 0, inMid: 0, inMidFreq: 0.5, inHigh: 0, inHighFreq: 0.748,
+  sendAM1: 0.4, sendAM2: 0.5, sendADrift: 0.2, sendBM1: 0.5, sendBM2: 0.5, sendBDrift: 0.2,
+  stMix: 0, stStep: 0.3, stOdds: 0.5, stSize: 0.5, stReach: 0.3, mfCut: 1, mfReso: 0, mClock: 0.5, perfTrem: 0, perfTremRate: 0.08,
+  armThresh: 0.08, rootNote: 60, masterVol: 1, masterLoCut: 20, masterHiCut: 20000, punchWidth: 0.5, globalSat: 0, masterGlue: 0, tapeLimit: 0,
+  dynSense: 0.5, dynSpread: 16, dynError: 0, dynSustain: 1, fxseqLen: 16, fxseqGate: 1, fxseqSwing: 0.5,
+  driftAmt: 0, driftRate: 0.3, driftSize: 0.5, driftFb: 0.6, driftSupr: 0, driftBlur: 0.4, driftDamp: 0.4, driftMix: 0 };
+const GSTEP = { masterLoCut: 5, masterHiCut: 100 };   /* ui.js step: on the ints whose range is wide */
+const GHOLD = 1500, gLocal = {}, gQ = {}; let gTimer = 0;
+const gStr = (k, x) => (MD[k] && MD[k].i ? String(Math.round(x)) : x.toFixed(4));
+function setG(k, str, now) {
+  if (k === 'sessSlot' || !MD[k]) return;
+  MON.g[k] = str; gLocal[k] = { v: str, t: performance.now() }; gQ[k] = str;
+  if (now) flushG(); else if (!gTimer) gTimer = setTimeout(flushG, 40);
+  monRender();
+}
+function flushG() { clearTimeout(gTimer); gTimer = 0; for (const k of Object.keys(gQ)) { const v = gQ[k]; delete gQ[k]; send('webG', k + '=' + v); } }
+
+/* popover: built once per opening, then only its values are refreshed (so a drag or a dropdown survives snapshots) */
+let popMenu = null, popChip = null, popRows = [], popNoData = null;
+function popRow(k) {
+  const row = document.createElement('div'); row.className = 'prow';
+  const o = { k, row }; popRows.push(o);
+  const val = document.createElement('span');
+  if (k[0] === '_') { row.innerHTML = `<label>${(k[1] === 'i' ? 'Input ' : 'Output ') + (k.endsWith('R') ? 'R' : 'L')} peak</label>`; row.classList.add('ro'); o.val = val; row.append(val); return row; }
+  const d = MD[k], lab = document.createElement('label'); lab.textContent = d.l; lab.title = d.l; row.append(lab);
+  if (k === 'sessSlot') { row.classList.add('ro'); o.val = val; row.append(val); lab.title = 'Session slot (read-only: change it on the Move)'; return row; }
+  if (d.e) {
+    row.classList.add('e'); const opts = G_ENUM[k] || [];
+    if (opts.length <= 5) {
+      const seg = document.createElement('div'); seg.className = 'seg'; o.btns = [];
+      for (const n of opts) { const b = document.createElement('button'); b.textContent = n; b.dataset.v = n; b.onclick = () => setG(k, n, true); seg.append(b); o.btns.push(b); }
+      row.append(seg);
+    } else {
+      const sel = document.createElement('select');
+      for (const n of opts) { const op = document.createElement('option'); op.value = op.textContent = n; sel.append(op); }
+      sel.onchange = () => { setG(k, sel.value, true); sel.blur(); }; o.sel = sel; row.append(sel);
+    }
+    return row;
+  }
+  const r = document.createElement('input'); r.type = 'range'; r.min = d.lo; r.max = d.hi; r.step = d.i ? (GSTEP[k] || 1) : (d.hi - d.lo) / 1000;
+  r.addEventListener('input', () => setG(k, gStr(k, +r.value)));
+  r.addEventListener('change', flushG);
+  if (GDEF[k] !== undefined) { r.addEventListener('dblclick', () => setG(k, gStr(k, GDEF[k]), true)); lab.title = d.l + ' (double-click the slider to reset)'; }
+  o.r = r; o.val = val; row.append(r, val); return row;
+}
+function popBuild() {
+  const m = POP_MENUS[popMenu], pop = $('pop'); pop.textContent = ''; popRows = [];
+  const ph = document.createElement('div'); ph.className = 'ph'; ph.append(m.t);
+  popNoData = document.createElement('span'); popNoData.className = 'nodata'; popNoData.textContent = 'no data yet (needs a newer Loopex)'; ph.append(popNoData);
+  const pc = document.createElement('div'); pc.className = 'pc'; pc.style.gridTemplateColumns = `repeat(${m.cols.length},minmax(0,1fr))`;
+  for (const [h, keys] of m.cols) {
+    const grp = document.createElement('div'); grp.className = 'grp'; const h4 = document.createElement('h4'); h4.textContent = h; grp.append(h4);
+    for (const k of keys) grp.append(popRow(k));
+    pc.append(grp);
+  }
+  pop.append(ph, pc);
+  pop.style.width = Math.min(m.cols.length * 290, innerWidth - 16) + 'px';
+  const r = popChip.getBoundingClientRect(), top = Math.round(r.bottom + 6);
+  pop.style.top = top + 'px'; pop.style.maxHeight = Math.max(80, innerHeight - top - 8) + 'px';
+  pop.style.left = Math.max(8, Math.min(Math.round(r.left), innerWidth - pop.offsetWidth - 8)) + 'px';
+}
+function popUpdate() {
+  popNoData.hidden = Object.keys(MON.g).length > 0;
+  for (const o of popRows) {
+    const k = o.k;
+    if (k[0] === '_') { o.val.textContent = rowText(k)[1]; continue; }
+    const s = MON.g[k], na = s === undefined || s === null;
+    o.row.classList.toggle('na', na);
+    if (o.btns) for (const b of o.btns) { b.classList.toggle('on', b.dataset.v === s); b.disabled = na; }
+    else if (o.sel) { o.sel.disabled = na; if (document.activeElement !== o.sel) o.sel.value = na ? '' : s; }
+    else if (o.r) {
+      const x = gn(k), d = MD[k]; o.r.disabled = na;
+      if (!na && !o.r.matches(':active')) o.r.value = x;
+      o.r.style.setProperty('--f', (Math.max(0, Math.min(1, (x - d.lo) / (d.hi - d.lo))) * 100) + '%');
+      o.val.textContent = fmtG(k); o.row.classList.toggle('chg', !na && GDEF[k] !== undefined && Math.abs(x - GDEF[k]) > (d.hi - d.lo) * 0.002);
+    } else o.val.textContent = fmtG(k);
+  }
+}
+function popClose() { if (!popMenu) return; popMenu = null; $('pop').hidden = true; if (popChip) popChip.classList.remove('open'); popChip = null; }
+function popToggle(menu, chip) {
+  if (popChip === chip) { popClose(); return; }
+  popClose(); spClose(); popMenu = menu; popChip = chip; chip.classList.add('open'); $('pop').hidden = false; popBuild(); popUpdate();
+}
+document.addEventListener('pointerdown', (ev) => {
+  if (popMenu && !$('pop').contains(ev.target) && !(popChip && popChip.contains(ev.target))) popClose();
+  if (spStep >= 0 && !$('spop').contains(ev.target) && !ev.target.closest('#sbSteps .st')) spClose();
+});
+document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { popClose(); spClose(); } });
+addEventListener('resize', () => { popClose(); spClose(); });
+
+/* ── FX sequencer: the pattern model. MON.sq[i] = { n, ext, chance, pads: [pad], lk: [[l0,l1,l2,l3,press]] } ── */
+const famVar = (e) => (e === 15 ? '--fam-palfx' : FX_FAMILY[e >> 2]);
+function parseStep(r) {   /* ui.js parseStepMirror: "n,ext,chance;pad:l0,l1,l2,l3,press;..." */
+  const m = { n: 0, ext: 0, chance: 0, pads: [], lk: [] }; if (!r) return m;
+  const parts = String(r).split(';'), head = parts[0].split(',');
+  m.ext = parseInt(head[1]) || 0; m.chance = parseInt(head[2]) || 0;
+  for (let k = 1; k < parts.length; k++) {
+    const [p, l] = parts[k].split(':'); m.pads.push(parseInt(p) || 0);
+    const a = (l || '').split(',').map(Number); m.lk.push([0, 1, 2, 3, 4].map((j) => (isFinite(a[j]) ? a[j] : 0)));
+  }
+  m.n = m.pads.length; return m;
+}
+const f4 = (x) => (+x).toFixed(4);
+function stepStr(m) { return `${m.pads.length},${m.ext},${m.chance}` + m.pads.map((p, k) => `;${p}:${m.lk[k].map(f4).join(',')}`).join(''); }
+const stepCopy = (i) => { const s = MON.sq[i] || parseStep(''); return { n: s.n, ext: s.ext, chance: s.chance, pads: s.pads.slice(), lk: s.lk.map((l) => l.slice()) }; };
+let sqHold = 0; const SQ_HOLD = 1500;
+function stepLocal(i, m) {   /* show the edit now; a snapshot older than SQ_HOLD does not undo it */
+  const str = stepStr(m); if (!ON_MOVE) DEMO_SQ[i] = str;
+  MON.sq[i] = parseStep(str); sqHold = performance.now() + SQ_HOLD; monRender();
+}
+const sg = (s) => send('webG', s);
+function sendPad(i, k, m) { const l = m.lk[k]; sg(`fxstep=${i}:${k}:${m.pads[k]}:${f4(l[0])}:${f4(l[1])}:${f4(l[2])}:${f4(l[3])}:${(+l[4] || 0).toFixed(3)}`); }
+function sendTail(i, m) { sg(`fxext=${i}:0`); sg(`fxstepn=${i}:${m.pads.length}`); sg(`fxchance=${i}:${m.chance}`); }   /* ui.js writeStep order */
+function opDrop(i, pad, replace) {   /* a punch card dropped on step i: 'ok' | 'full' | 'dup' */
+  const m = stepCopy(i), kept = m.n > 0 && !m.ext;
+  if (m.ext) { m.ext = 0; m.pads = []; m.lk = []; }
+  if (replace) { m.pads = []; m.lk = []; }
+  else if (m.pads.includes(pad)) return 'dup';
+  else if (m.pads.length >= 5) return 'full';
+  if (!kept) m.chance = 0;
+  const from = m.pads.length; m.pads.push(pad); m.lk.push([0, 1, 2, 3].map((j) => fxk(pad, j)).concat(0));
+  for (let k = from; k < m.pads.length; k++) sendPad(i, k, m);
+  sendTail(i, m); stepLocal(i, m); return 'ok';
+}
+function opCopy(src, dst) {
+  if (src === dst) return false;
+  const m = stepCopy(src);
+  if (m.ext) { if (dst === 0) return false; m.pads = []; m.lk = []; sg(`fxext=${dst}:1`); }
+  else { for (let k = 0; k < m.pads.length; k++) sendPad(dst, k, m); sendTail(dst, m); }
+  stepLocal(dst, m); return true;
+}
+function opRemove(i, k) { const m = stepCopy(i); m.pads.splice(k, 1); m.lk.splice(k, 1); for (let j = 0; j < m.pads.length; j++) sendPad(i, j, m); sg(`fxstepn=${i}:${m.pads.length}`); stepLocal(i, m); }
+function opChance(i, c) { const m = stepCopy(i); m.chance = c; sg(`fxchance=${i}:${c}`); stepLocal(i, m); }
+function opTie(i, on) { const m = stepCopy(i); if (i === 0) return; m.ext = on ? 1 : 0; m.pads = []; m.lk = []; sg(`fxext=${i}:${on ? 1 : 0}`); stepLocal(i, m); }
+function opClear(i) { sg(`fxstepn=${i}:0`); stepLocal(i, parseStep('')); }
+function opClearAll() { sg('fxseqClear=1'); for (let i = 0; i < 16; i++) { if (!ON_MOVE) DEMO_SQ[i] = '0,0,0'; MON.sq[i] = parseStep(''); } sqHold = performance.now() + SQ_HOLD; spClose(); monRender(); }
+
+/* ── drag and drop: punch cards -> steps (shift/alt = replace), step -> step (copy). Dropping anywhere else does nothing. ── */
+let dragSrc = null;
+function endDrag() { dragSrc = null; document.body.classList.remove('dragging'); for (const s of stepEls) s.el.classList.remove('drop'); for (const f of fxEls) f.el.classList.remove('dragging'); }
+function flashStep(i) { const el = stepEls[i].el; el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 450); }
+function wireFxDrag(el, e) {   /* only the header and the knob read-outs start a drag: the scene is a pad, the sliders live in the inspector */
+  for (const h of [el.querySelector('.hd'), el.querySelector('.kn')]) {
+    h.draggable = true; h.style.cursor = 'grab';
+    h.title = h.title || 'Drag onto an FX sequencer step (Shift or Alt: replace the step)';
+    h.addEventListener('dragstart', (ev) => {
+      dragSrc = { t: 'fx', e }; ev.dataTransfer.effectAllowed = 'copy'; ev.dataTransfer.setData('text/plain', 'loopex-fx:' + e);
+      try { ev.dataTransfer.setDragImage(el, 14, 14); } catch (err) { /* synthetic */ }
+      document.body.classList.add('dragging'); el.classList.add('dragging');
+    });
+    h.addEventListener('dragend', endDrag);
+  }
+}
+
+/* ── step popover ── */
+let spStep = -1, spSig = '';
+function spClose() { if (spStep < 0) return; spStep = -1; spSig = ''; $('spop').hidden = true; for (const s of stepEls) s.el.classList.remove('edit'); }
+function spToggle(i) { if (spStep === i) { spClose(); return; } popClose(); spClose(); spStep = i; $('spop').hidden = false; spRender(true); }
+function spRender(force) {
+  const i = spStep, m = MON.sq[i] || parseStep('');
+  const sig = JSON.stringify([i, m.ext, m.chance, m.pads]); if (sig === spSig && !force) return; spSig = sig;
+  let o = i; while (o > 0 && (MON.sq[o] || {}).ext) o--;
+  const pop = $('spop'); pop.textContent = '';
+  const mk = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+  const ph = mk('div', 'ph', `Step ${i + 1}`); if (m.ext) ph.append(mk('span', 'nodata', `tied to step ${o + 1}`)); pop.append(ph);
+  const list = mk('div', 'spl');
+  if (m.ext) list.append(mk('div', 'sp-note', 'Continues the previous step. Untie it to put pads here.'));
+  else if (!m.pads.length) list.append(mk('div', 'sp-note', 'Empty. Drag a punch-FX card onto it.'));
+  m.pads.forEach((p, k) => {
+    const r = mk('div', 'sprow'); const dot = mk('i'); dot.style.background = `var(${famVar(p)})`;
+    const x = mk('button', 'x', '×'); x.title = 'Remove this pad from the step'; x.onclick = () => opRemove(i, k);
+    r.append(dot, mk('span', '', FX_NAMES[p] || ('pad ' + (p + 1))), x); list.append(r);
+  });
+  pop.append(list);
+  const cr = mk('div', 'prow e'); cr.append(mk('label', '', 'Chance'));
+  const sel = mk('select'); CHANCE_NAMES.forEach((n, ix) => { const op = mk('option', '', n); op.value = ix; sel.append(op); });
+  sel.value = m.chance; sel.disabled = !!m.ext || !m.pads.length; sel.title = 'How often the step fires';
+  sel.onchange = () => { opChance(i, +sel.value); sel.blur(); }; cr.append(sel); pop.append(cr);
+  const act = mk('div', 'spa');
+  const tie = mk('button', m.ext ? 'on' : '', 'Tie to previous'); tie.disabled = i === 0;
+  tie.title = i === 0 ? 'Step 1 has nothing before it' : 'Hold the previous step\'s effects through this step (a tied step has no pads of its own)';
+  tie.onclick = () => opTie(i, !m.ext);
+  const clr = mk('button', '', 'Clear step'); clr.onclick = () => opClear(i);
+  act.append(tie, clr); pop.append(act);
+  const el = stepEls[i].el; for (const s of stepEls) s.el.classList.toggle('edit', s.el === el);
+  const r = el.getBoundingClientRect(), w = Math.min(240, innerWidth - 16);
+  pop.style.width = w + 'px'; pop.style.left = Math.max(8, Math.min(Math.round(r.left + r.width / 2 - w / 2), innerWidth - w - 8)) + 'px';
+  pop.style.bottom = Math.round(innerHeight - r.top + 6) + 'px'; pop.style.maxHeight = Math.max(100, Math.round(r.top - 14)) + 'px';
+}
+
+/* ── FX sequencer toolbar ── */
+const stepEls = []; const sbCtl = {}; let clrTimer = 0;
+function buildSeqbar() {
+  const host = $('sbSteps');
+  for (let i = 0; i < 16; i++) {
+    const el = document.createElement('div'); el.className = 'st';
+    el.innerHTML = `<span class="sn">${i + 1}</span><span class="sc"></span><span class="sd"></span>`;
+    el.addEventListener('click', () => spToggle(i));
+    el.addEventListener('contextmenu', (ev) => { ev.preventDefault(); spClose(); if ((MON.sq[i] || {}).n || (MON.sq[i] || {}).ext) opClear(i); });
+    el.addEventListener('dragstart', (ev) => {
+      const m = MON.sq[i]; if (!m || (!m.n && !m.ext)) { ev.preventDefault(); return; }
+      dragSrc = { t: 'step', i }; ev.dataTransfer.effectAllowed = 'copy'; ev.dataTransfer.setData('text/plain', 'loopex-step:' + i);
+      document.body.classList.add('dragging'); spClose();
+    });
+    el.addEventListener('dragend', endDrag);
+    const over = (ev) => { if (!dragSrc || (dragSrc.t === 'step' && dragSrc.i === i)) return; ev.preventDefault(); ev.dataTransfer.dropEffect = 'copy'; el.classList.add('drop'); };
+    el.addEventListener('dragenter', over); el.addEventListener('dragover', over);
+    el.addEventListener('dragleave', (ev) => { if (!el.contains(ev.relatedTarget)) el.classList.remove('drop'); });
+    el.addEventListener('drop', (ev) => {
+      if (!dragSrc) return; ev.preventDefault(); const s = dragSrc; endDrag();
+      if (s.t === 'fx') { const r = opDrop(i, s.e, ev.shiftKey || ev.altKey); if (r !== 'ok') flashStep(i); }
+      else if (!opCopy(s.i, i)) flashStep(i);
+    });
+    host.append(el); stepEls.push({ el, sc: el.querySelector('.sc'), sd: el.querySelector('.sd'), sig: '' });
+  }
+  const ctl = $('sbCtl');
+  const selBox = (k, label, tip) => {
+    const w = document.createElement('label'); w.className = 'sbc'; w.title = tip; w.innerHTML = `<span class="sl">${label}</span>`;
+    const s = document.createElement('select'); for (const n of G_ENUM[k]) { const o = document.createElement('option'); o.value = o.textContent = n; s.append(o); }
+    s.onchange = () => { setG(k, s.value, true); s.blur(); }; w.append(s); ctl.append(w); sbCtl[k] = { s };
+  };
+  const STP = { fxseqLen: { lo: 1, hi: 16, st: 1, px: 12 }, fxseqSwing: { lo: 0.5, hi: 0.75, st: 0.005, px: 5 }, fxseqGate: { lo: 0.1, hi: 1, st: 0.05, px: 8 } };
+  const stepper = (k, label, tip) => {
+    const c = STP[k], el = document.createElement('span'); el.className = 'stp'; el.title = tip + ' (drag, wheel or arrows; double-click: reset)';
+    el.innerHTML = `<button tabindex="-1">‹</button><span class="sv"><i>${label}</i><b>–</b></span><button tabindex="-1">›</button>`;
+    const [dn, up] = el.querySelectorAll('button'), sv = el.querySelector('.sv');
+    const put = (x) => { x = Math.max(c.lo, Math.min(c.hi, Math.round(x / c.st) * c.st)); setG(k, gStr(k, x)); };
+    dn.onclick = () => put(gn(k) - c.st); up.onclick = () => put(gn(k) + c.st);
+    sv.addEventListener('wheel', (ev) => { ev.preventDefault(); put(gn(k) + (ev.deltaY < 0 ? c.st : -c.st)); }, { passive: false });
+    sv.addEventListener('dblclick', () => setG(k, gStr(k, GDEF[k]), true));
+    let x0 = 0, v0 = 0, on = false;
+    sv.addEventListener('pointerdown', (ev) => { if (ev.button || el.classList.contains('na')) return; on = true; x0 = ev.clientX; v0 = gn(k); try { sv.setPointerCapture(ev.pointerId); } catch (err) { /* synthetic */ } });
+    sv.addEventListener('pointermove', (ev) => { if (on) put(v0 + Math.round((ev.clientX - x0) / c.px) * c.st); });
+    const end = () => { if (on) { on = false; flushG(); } };
+    sv.addEventListener('pointerup', end); sv.addEventListener('pointercancel', end);
+    ctl.append(el); sbCtl[k] = { el, val: el.querySelector('b') };
+  };
+  selBox('fxseqSpeed', 'Speed', 'Step speed');
+  stepper('fxseqLen', 'Len', 'Pattern length'); stepper('fxseqSwing', 'Swg', 'Swing');
+  stepper('fxseqGate', 'Gate', 'Gate: how long each step holds its effects (100% = Hold)');
+  selBox('fxseqDir', 'Dir', 'Play direction');
+  const clr = document.createElement('button'); clr.className = 'sb-clr'; clr.textContent = 'Clear'; clr.title = 'Clear the whole pattern (click twice)';
+  const disarm = () => { clearTimeout(clrTimer); clrTimer = 0; clr.textContent = 'Clear'; clr.classList.remove('armed'); };
+  clr.onclick = () => { if (!clrTimer) { clr.textContent = 'Sure?'; clr.classList.add('armed'); clrTimer = setTimeout(disarm, 2000); return; } disarm(); opClearAll(); };
+  ctl.append(clr);
+  $('sbRunBtn').onclick = () => setG('fxseqRun', MON.g.fxseqRun === 'On' ? 'Off' : 'On', true);
+}
+function paintSeq() {
+  const g = MON.g, len = Math.max(1, Math.min(16, gn('fxseqLen') || FXG.len || 16));
+  const run = g.fxseqRun !== undefined ? g.fxseqRun === 'On' : !!FXG.run, pos = run ? FXG.pos : -1;
+  $('sbRun').classList.toggle('on', run); $('sbRunBtn').classList.toggle('on', run);
+  $('sbRunBtn').title = run ? 'The FX sequencer is running: click to stop it' : 'The FX sequencer is stopped: click to run it';
+  for (let i = 0; i < 16; i++) {
+    const m = MON.sq[i] || parseStep(''), S = stepEls[i];
+    let o = i; while (o > 0 && (MON.sq[o] || {}).ext) o--;           /* the step an extension continues */
+    const om = MON.sq[o] || m, ext = !!m.ext && i > 0;
+    const first = (ext ? om : m).pads[0];
+    const ch = ext ? 0 : m.chance, chName = CHANCE_NAMES[ch] || 'Always';
+    const sig = [ext, m.pads.join('.'), om.pads.join('.'), ch, i >= len].join('|');
+    if (sig !== S.sig) {
+      S.sig = sig;
+      S.el.classList.toggle('ext', ext); S.el.classList.toggle('has', !ext && m.n > 0); S.el.classList.toggle('off', i >= len);
+      S.el.draggable = ext || m.n > 0;
+      S.el.style.setProperty('--c', first !== undefined ? `var(${famVar(first)})` : 'var(--line2)');
+      S.sd.innerHTML = ext ? '' : m.pads.slice(0, 5).map((p) => `<i style="background:var(${famVar(p)})"></i>`).join('');
+      S.sc.textContent = !ext && m.n && ch ? (CHANCE_SHORT[chName] || chName) : '';
+      const names = (ext ? om : m).pads.map((p) => FX_NAMES[p] || ('pad ' + (p + 1))).join(' + ');
+      S.el.title = `Step ${i + 1}: ` + (ext ? `continues step ${o + 1}` + (names ? ' (' + names + ')' : '') : m.n ? names + ' · chance ' + chName : 'empty') + (i >= len ? ' · beyond the pattern length' : '')
+        + '\nClick: edit · right-click: clear · drop a punch-FX card here' + (m.n || ext ? ' · drag to copy it to another step' : '');
+    }
+    S.el.classList.toggle('play', i === pos);
+  }
+  const has = g.fxseqRun !== undefined;
+  for (const k of ['fxseqSpeed', 'fxseqDir']) { const s = sbCtl[k].s; s.disabled = !has; if (document.activeElement !== s && g[k] !== undefined) s.value = g[k]; }
+  for (const k of ['fxseqLen', 'fxseqSwing', 'fxseqGate']) { const c = sbCtl[k]; c.el.classList.toggle('na', !has); c.val.textContent = g[k] !== undefined ? fmtG(k) : (k === 'fxseqLen' && FXG.len ? FXG.len : '–'); }
+  $('sbRunBtn').disabled = !has;
+}
+function monRender() {
+  if (MON.seen) { $('chips').hidden = false; monChips(); }
+  paintSeq();
+  if (popMenu) popUpdate();
+  if (spStep >= 0) spRender(false);
+}
+function monIntake(snap) {
+  const now = performance.now();
+  if (snap.g) {
+    const g = snap.g; for (const k of Object.keys(gLocal)) { if (now - gLocal[k].t < GHOLD) g[k] = gLocal[k].v; else delete gLocal[k]; }   /* a stale snapshot must not undo a fresh edit */
+    MON.g = g; MON.seen = true;
+  }
+  if (snap.sq && now >= sqHold) MON.sq = snap.sq.map(parseStep);
+  if (snap.lv) MON.lv = snap.lv.map((x) => +x || 0);
+  if (snap.fx) { FXG.run = snap.fx[0]; FXG.pos = snap.fx[1]; FXG.len = snap.fx[2] || FXG.len; }
+  monRender();
+}
+/* demo: plausible values */
+const DEMO_G = { inputMonitor: '0.5000', preamp: 'Reel7', inputGain: '1.0000', tapeDrive: '0.3500', tapeWow: '0.1000', tapeFlut: '0.0800', tapeNoise: '0.1500', tapeGen: '0.0000',
+  tapeLoCut: '0.2000', tapeHF: '0.3000', inLowFreq: '0.4000', inLow: '0.1000', inMid: '-0.1500', inMidFreq: '0.5000', inHigh: '0.2000', inHighFreq: '0.6000',
+  sendAType: 'Veil', sendAM1: '0.4000', sendAM2: '0.5000', sendADrift: '0.2000', sendBType: 'Tunnel', sendBM1: '0.2500', sendBM2: '0.4000', sendBDrift: '0.2000',
+  stMix: '0.0000', stStep: '0.5000', stOdds: '0.3000', stSize: '0.5000', stKind: 'Tumble', stReach: '0.5000', mfCut: '0.7200', mfReso: '0.2000', mfMode: 'Ladder4',
+  mClock: '0.5000', mClockMode: 'Music', mClockSpot: 'Pre', perfTrem: '0.3000', perfTremRate: '0.0800',
+  armThresh: '0.2000', overdubMode: 'Multiply', loopFiltMode: 'Clean', rootNote: '57', inChan: 'Stereo', inSource: 'Line', midiIn: 'Keys', midiOut: 'Off',
+  masterVol: '1.0000', masterLoCut: '20', masterHiCut: '20000', punchWidth: '0.5000', masterEQ: 'Neve', globalSat: '0.2000', masterGlue: '0.1500', tapeLimit: '0.0000',
+  dynMode: 'Phrase', dynSense: '0.5000', dynSize: 'Free', dynSpread: '16', dynError: '0.0000', dynSustain: '1.0000', syncMode: 'ASYNC', sessSlot: '3',
+  fxseqRun: 'On', fxseqSpeed: '1/16', fxseqLen: '16', fxseqGate: '0.6000', fxseqSwing: '0.5600', fxseqDir: 'Fwd',
+  driftAmt: '0.5000', driftRate: '0.3000', driftSize: '0.5000', driftFb: '0.6000', driftSupr: '0.0000', driftBlur: '0.4000', driftDamp: '0.4000', driftMix: '0.3000' };
+const L0 = '0,0,0,0,0';
+const DEMO_SQ = ['2,0,0;0:' + L0 + ';4:' + L0, '0,0,0', '1,0,0;3:' + L0, '0,1,0', '3,0,5;1:' + L0 + ';8:' + L0 + ';12:' + L0, '0,0,0', '1,0,0;15:' + L0, '0,0,0',
+  '1,0,0;5:' + L0, '0,0,0', '2,0,10;9:' + L0 + ';13:' + L0, '0,0,0', '1,0,0;11:' + L0, '0,0,0', '1,0,3;14:' + L0, '0,0,0'];
+function demoMon() {
+  let playing = 0; for (const v of V) if (v.s === 2 && !v.mu && v.len) playing++;
+  const base = Math.min(0.9, 0.05 + 0.09 * playing), t = performance.now() / 1000;
+  const lv = MON.lv.slice();
+  const tgt = [base * (0.35 + 0.65 * Math.abs(Math.sin(t * 2.3))) * 0.6, base * (0.35 + 0.65 * Math.abs(Math.sin(t * 2.9 + 1))) * 0.6,
+    base * (0.5 + 0.5 * Math.abs(Math.sin(t * 1.7))), base * (0.5 + 0.5 * Math.abs(Math.sin(t * 2.1 + 2)))];
+  for (let i = 0; i < 4; i++) lv[i] = Math.max(tgt[i], lv[i] * 0.82);   /* decaying peaks */
+  monIntake({ g: DEMO_G, sq: DEMO_SQ, lv, fx: [1, FXG.pos, 16] });
+}
+
 /* ── start ─────────────────────────────────────────────────────────────── */
-buildFx(); buildCards(); buildInspector(); wireFxInspector(); readColors();
+buildFx(); buildCards(); buildInspector(); wireFxInspector(); readColors(); buildChips(); buildSeqbar(); paintSeq();
 if (!ON_MOVE) FX.forEach((f, e) => { f.k = FX_DEF[e].slice(); f.l = FX_LFO_DEF.slice(); });
 paintFx();
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => { readColors(); fxEls.forEach((d) => { d.col = null; d.still = false; }); });

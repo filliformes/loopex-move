@@ -288,6 +288,17 @@ muted, waiting for a beat or worn. Tempo and mode sit in the header.
   double-click a slider to reset it, **Reset** for the whole loop. Each change is the Move's own knob, on that
   loop, and the Move's screen follows. Clicking a loop also selects it on the Move.
 - **Play/Stop, Mute** each loop.
+- **The global menus in the header:** a chip per area shows what matters at a glance: **IN** (source,
+  tape, input meter), **A** / **B** (send effect and amount), **DRIFT**, **DYN**, **PERF** (only what is
+  engaged), **OUT** (Character, output meter) and the session slot. A chip is greyed while its area sits
+  at neutral. Click one to open its whole menu and play it from the page: sliders, buttons and lists, in
+  real units (dB, Hz, ms, note names); double-click a slider for its default. Each change is the Move's own
+  setting, and the Move's menus follow.
+- **The FX sequencer along the bottom:** the sixteen steps with their pads in their family colours, ties,
+  chance badges and the playhead. **Drag a punch-in effect onto a step** to add it (its current knobs become
+  the step's locks; up to five per step, Shift replaces), drag a step onto another to copy it, click a step
+  to remove pads, set its chance or tie it, right-click to clear it. Run, Speed, Len, Swing, Gate, Dir and
+  Clear sit at the right.
 - **The sixteen punch-in effects** sit above the loops: each lights up while it plays (held by you, or
   by the FX sequencer), with its pressure and its four knob values; PalFX shows its Palette effect, and
   the FX sequencer's step is shown when it runs.

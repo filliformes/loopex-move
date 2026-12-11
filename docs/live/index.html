@@ -17,6 +17,7 @@
   --mono:"SFMono-Regular",ui-monospace,"Cascadia Code",Menlo,Consolas,monospace;
   --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Inter,system-ui,sans-serif;
   --r:10px;
+  --on-color:#fff; --scrim:rgba(0,0,0,.55); --shadow:rgba(0,0,0,.4);
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme="dark"]) {
@@ -88,7 +89,7 @@ main#grid, .fxgrid { display: grid; grid-template-columns: repeat(4, minmax(0, 1
 .top .ic svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .top .ic:hover:not(:disabled) { color: var(--ink); border-color: var(--line2); background: var(--panel2); }
 .top .ic.clr:hover:not(:disabled) { color: var(--rec); }
-.top .ic.clr.armed { color: #fff; background: var(--rec); border-color: var(--rec); }
+.top .ic.clr.armed { color: var(--on-color); background: var(--rec); border-color: var(--rec); }
 .tag.wear { color: var(--accent2); border-color: color-mix(in srgb, var(--accent2) 40%, var(--line)); }
 canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; background: var(--bg2); cursor: pointer; }
 .meta { display: flex; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; line-height: 1.25; }
@@ -110,6 +111,14 @@ canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; bac
   .acts:has(> .mute:not([hidden])) .lib svg, .acts:has(> .mute:not([hidden])) .load svg { display: inline; }
   .acts:has(> .mute:not([hidden])) .lib, .acts:has(> .mute:not([hidden])) .load { padding-left: 7px; padding-right: 7px; }
 }
+.tp { display: flex; gap: 3px; }
+.tp button { flex: 1 1 0; min-width: 0; height: 22px; padding: 0; display: inline-grid; place-items: center; }
+.tp button svg { width: 12px; height: 12px; fill: currentColor; stroke: none; }
+.tp .t-rec { color: var(--rec); } .tp .t-dub { color: var(--dub); } .tp .t-play { color: var(--play); }
+.tp button.on { background: var(--panel2); border-color: currentColor; }
+.tp .t-rec.on { background: var(--rec); border-color: var(--rec); color: var(--on-color); }
+.tp .t-dub.on { background: var(--dub); border-color: var(--dub); color: var(--accent-ink); }
+.tp .t-clr.armed { background: var(--rec); border-color: var(--rec); color: var(--on-color); }
 .prog { position: absolute; left: 10px; right: 10px; bottom: 4px; height: 2px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .prog i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s; }
 .slot .msg { position: absolute; inset: 34px 10px auto; text-align: center; font-size: 12px; color: var(--ink);
@@ -164,7 +173,7 @@ aside#insp .in-empty { grid-column: 2; align-self: center; }
 #fxPad { display: block; width: calc(100% - 24px); margin: 0 12px; height: 132px; flex: 1 1 auto; border-radius: 7px; background: var(--bg2); cursor: pointer; touch-action: none; }
 #fxPad.on { box-shadow: inset 0 0 0 2px var(--fxc, var(--accent)); }
 .fxdot { width: 10px; height: 10px; border-radius: 3px; background: var(--fxc, var(--accent)); flex: none; }
-#fxLatch.on { background: var(--fxc, var(--accent)); border-color: var(--fxc, var(--accent)); color: #fff; font-weight: 650; }
+#fxLatch.on { background: var(--fxc, var(--accent)); border-color: var(--fxc, var(--accent)); color: var(--on-color); font-weight: 650; }
 #fxState.on { color: var(--fxc); border-color: var(--fxc); }
 .ctl select { width: 100%; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 4px; font-size: 12px; }
 .ctl .seg { flex-wrap: wrap; }
@@ -176,7 +185,7 @@ aside#insp .in-empty { grid-column: 2; align-self: center; }
 .fx .pin { position: relative; flex: none; width: 20px; height: 18px; padding: 0; display: inline-grid; place-items: center; background: transparent; border-color: transparent; color: var(--faint); }
 .fx .pin svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .fx .pin:hover { color: var(--ink); border-color: var(--line2); }
-.fx.latched .pin { color: #fff; background: var(--c); border-color: var(--c); }
+.fx.latched .pin { color: var(--on-color); background: var(--c); border-color: var(--c); }
 #inWave { display: block; width: calc(100% - 24px); margin: 0 12px; height: 132px; flex: 1 1 auto; border-radius: 7px; background: var(--bg2); cursor: ew-resize; touch-action: none; }
 .in-win { display: flex; gap: 12px; padding: 6px 12px 2px; font-family: var(--mono); font-size: 11.5px; color: var(--dim); flex-wrap: wrap; }
 .in-win b { color: var(--ink); font-weight: 600; }
@@ -208,7 +217,7 @@ footer { padding: 0 18px 26px; color: var(--faint); font-size: 12.5px; display: 
 footer a { color: var(--dim); }
 
 dialog { background: var(--panel); color: var(--ink); border: 1px solid var(--line2); border-radius: 12px; padding: 0; width: min(560px, 94vw); }
-dialog::backdrop { background: rgba(0,0,0,.55); }
+dialog::backdrop { background: var(--scrim); }
 .dlg-h { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--line); font-weight: 650; }
 .crumbs { padding: 6px 14px; font-size: 12px; color: var(--dim); border-bottom: 1px solid var(--line); }
 .crumbs a { cursor: pointer; text-decoration: none; color: var(--ink); } .crumbs a:hover { text-decoration: underline; }
@@ -279,7 +288,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .mtr i b { position: absolute; inset: 0; clip-path: inset(0 100% 0 0); background: linear-gradient(to right, var(--accent) 0 72%, var(--warn) 88%, var(--rec) 100%); }
 .chip .db { color: var(--dim); font-size: 10px; min-width: 3.4em; text-align: right; display: none; }
 @media (min-width: 1700px) { .chip .db { display: inline; } }
-#pop { position: fixed; z-index: 20; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 10px 30px rgba(0,0,0,.4);
+#pop { position: fixed; z-index: 20; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 10px 30px var(--shadow);
   max-width: calc(100vw - 16px); overflow: auto; padding-bottom: 6px; }
 #pop .ph { padding: 8px 14px 0; font-size: 12px; font-weight: 650; }
 #pop .pc { display: grid; }
@@ -298,7 +307,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 #pop select, #spop select, #seqbar select { width: 100%; min-width: 0; background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 1px 3px; font-size: 11.5px; height: 21px; }
 #pop input[type=range] { height: 16px; }
 #pop .prow.na input, #pop .prow.na select, #pop .prow.na .seg { opacity: .4; pointer-events: none; }
-#spop { position: fixed; z-index: 21; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 10px 30px rgba(0,0,0,.4); padding: 0 12px 10px; overflow: auto; }
+#spop { position: fixed; z-index: 21; background: var(--panel); border: 1px solid var(--line2); border-radius: var(--r); box-shadow: 0 10px 30px var(--shadow); padding: 0 12px 10px; overflow: auto; }
 #spop .ph { padding: 8px 0 4px; font-size: 12px; font-weight: 650; }
 #spop .spl { display: flex; flex-direction: column; gap: 2px; margin-bottom: 6px; }
 #spop .sp-note { font-size: 11.5px; color: var(--faint); padding: 2px 0; }
@@ -337,7 +346,7 @@ dialog::backdrop { background: rgba(0,0,0,.55); }
 .stp .sv b { min-width: 3.1em; text-align: right; color: var(--ink); font-weight: 600; font-size: 11px; }
 .stp.na { opacity: .4; pointer-events: none; }
 .sb-clr { height: 22px; padding: 0 8px; font-size: 11px; }
-.sb-clr.armed { background: var(--rec); border-color: var(--rec); color: #fff; font-weight: 650; }
+.sb-clr.armed { background: var(--rec); border-color: var(--rec); color: var(--on-color); font-weight: 650; }
 .st { cursor: pointer; }
 .st.edit { box-shadow: 0 0 0 1px var(--accent); }
 .st.drop { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 22%, var(--panel2)); box-shadow: 0 0 0 2px var(--accent); }
@@ -455,12 +464,22 @@ body.dragging #seqbar { border-color: var(--accent); }
  *        UserLibrary/Loopex/Imports with /files/upload, then ask Loopex to read it into the loop.
  * ═══════════════════════════════════════════════════════════════════════════ */
 const SR = 44100, NV = 16, MAX_S = 45, COLS = 512;
+/* The host hook. A host page (hosts/spatif.js) defines window.LOOPEX_HOST before this script runs and then EVERY transport
+ * goes through it; without it the page talks to the Move (or runs as the demo) exactly as before. The contract:
+ *   name, transport (true: per-loop record/play/stop/overdub/undo/clear buttons, for a host with no Move beside it)
+ *   open({up, down})   connect and keep reconnecting; call up() / down() as the link comes and goes
+ *   send(key, value)   a set_param on the engine; true if it was sent
+ *   feed(file)         URL of live.json / wNN.bin       list(dir) -> [{name, dir, path}]   (paths are relative to the library)
+ *   upload(dir, name, blob) -> the library path to give webLoad                              importDir: where uploads go */
+const HOST = window.LOOPEX_HOST || null;
 const LIVE = '/data/UserData/schwung/loopex-live';
-const LIB_ROOT = '/data/UserData/UserLibrary';
-const IMPORTS = LIB_ROOT + '/Loopex/Imports';
+const LIB_ROOT = HOST ? '' : '/data/UserData/UserLibrary';
+const IMPORTS = HOST ? (HOST.importDir || 'Loopex/Imports') : LIB_ROOT + '/Loopex/Imports';
+const WHERE = HOST ? (HOST.name || 'the host') : 'the Move';
+const TRANSPORT = !!(HOST && HOST.transport);
 const MOVE_URL = 'http://move.local:7700/api/remote-ui/module-assets/loopex/web/index.html';
 const AUDIO_RE = /\.(wav|wave|aif|aiff|aifc|mp3|flac|ogg|oga|m4a|aac|opus|webm)$/i;
-const ON_MOVE = location.pathname.indexOf('/api/remote-ui/module-assets/') >= 0;
+const ON_MOVE = !!HOST || location.pathname.indexOf('/api/remote-ui/module-assets/') >= 0;   /* "live": a real engine answers */
 const $ = (id) => document.getElementById(id);
 const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 const STATE_NAME = ['Empty', 'Recording', 'Playing', 'Paused', 'Overdub'];
@@ -737,7 +756,17 @@ function paintFx() {
 
 /* ── cards ─────────────────────────────────────────────────────────────── */
 const cards = [];
+const TP_ICON = (d) => '<svg viewBox="0 0 16 16">' + d + '</svg>';
+const TP_HTML = '<div class="tp">' + [
+  ['rec', 'Record', TP_ICON('<circle cx="8" cy="8" r="4.6"/>')],
+  ['play', 'Play', TP_ICON('<path d="M4.5 2.8v10.4l8.6-5.2z"/>')],
+  ['stop', 'Stop', TP_ICON('<rect x="3.4" y="3.4" width="9.2" height="9.2" rx="1"/>')],
+  ['dub', 'Overdub', TP_ICON('<circle cx="6" cy="8" r="3.6"/><path d="M11.2 3.8h1.6v3.4h2.4v1.6h-2.4v3.4h-1.6V8.8H8.8V7.2h2.4z"/>')],
+  ['undo', 'Undo (the newest gesture, any loop)', TP_ICON('<path d="M6.2 2.6 2.4 6.4l3.8 3.8V7.5c3.3-.3 5.4.9 6.6 3.9.2-4.2-2.3-7.3-6.6-7.4z"/>')],
+  ['clr', 'Clear this loop (click twice)', TP_ICON('<path d="M3.6 2.6 8 7l4.4-4.4 1 1L9 8l4.4 4.4-1 1L8 9l-4.4 4.4-1-1L7 8 2.6 3.6z"/>')],
+].map(([k, t, svg]) => `<button class="t-${k}" title="${t}">${svg}</button>`).join('') + '</div>';
 function buildCards() {
+  if (TRANSPORT) document.body.classList.add('has-tp');
   const grid = $('grid');
   for (let i = 0; i < NV; i++) {
     const el = document.createElement('section');
@@ -749,6 +778,7 @@ function buildCards() {
         <button class="ic clr" title="Clear this loop (Undo on the Move brings it back)"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
       <canvas class="wave"></canvas>
       <div class="meta"><span class="pos"><b>–</b></span><span class="sp"></span><span class="spd"></span><span class="pit"></span></div>
+      ${TRANSPORT ? TP_HTML : ''}
       <div class="acts"><button class="play" hidden>Play</button><button class="mute" hidden>Mute</button><span class="grow"></span>
         <button class="lib" title="Load a sample that is already on the Move"><svg viewBox="0 0 16 16"><path d="M2 4.5h4l1.5 1.5H14v6.5H2z"/></svg><span class="lt">Library</span></button><button class="load primary" title="Load a sample from this computer"><svg viewBox="0 0 16 16"><path d="M8 11V3M4.8 6.2 8 3l3.2 3.2M3 13h10"/></svg><span class="lt">Load</span></button></div>
       <div class="prog" hidden><i></i></div><div class="msg" hidden></div>`;
@@ -761,6 +791,18 @@ function buildCards() {
       bDef: el.querySelector('button.dflt'), bClr: el.querySelector('button.clr'),
       prog: el.querySelector('.prog'), msg: el.querySelector('.msg'),
     };
+    if (TRANSPORT) {   /* per-loop transport, for a host with no Move beside it: the same cmd strings the pads send */
+      const q = (k) => el.querySelector('.tp .t-' + k);
+      c.tp = { rec: q('rec'), play: q('play'), stop: q('stop'), dub: q('dub'), undo: q('undo'), clr: q('clr') };
+      c.tp.rec.onclick = () => command('cmd', 'tap:' + i);      /* empty -> record; recording -> ends it and plays */
+      c.tp.play.onclick = () => command('cmd', 'tap:' + i);     /* paused -> play */
+      c.tp.stop.onclick = () => command('cmd', 'tap:' + i);     /* playing -> paused */
+      c.tp.dub.onclick = () => command('cmd', 'odub:' + i);     /* play / pause -> overdub; overdub -> play */
+      c.tp.undo.onclick = () => command('cmd', 'undo');
+      c.tp.clr.onclick = () => {
+        if (!c.tpArmed) { c.tpArmed = true; c.tp.clr.classList.add('armed'); clearTimeout(c.tpT); c.tpT = setTimeout(() => { c.tpArmed = false; c.tp.clr.classList.remove('armed'); }, 2500); return; }
+        clearTimeout(c.tpT); c.tpArmed = false; c.tp.clr.classList.remove('armed'); command('cmd', 'clear:' + i); };
+    }
     c.bLoad.onclick = () => { pickTarget = i; $('filePick').value = ''; $('filePick').click(); };
     c.bLib.onclick = () => openLibrary(i);
     c.bPlay.onclick = () => command('cmd', 'tap:' + i);
@@ -818,8 +860,19 @@ function paintCard(i) {
   c.bPlay.textContent = v.s === 3 ? 'Play' : 'Stop';
   c.bMute.hidden = !(live && hasAudio);
   const can = (!ON_MOVE || connected()) && hasAudio;   /* the demo has them too */
-  c.bDef.hidden = !can; c.bClr.hidden = !can || v.s === 1;
+  c.bDef.hidden = !can; c.bClr.hidden = !can || v.s === 1 || TRANSPORT;   /* the transport row has its own Clear */
   c.bMute.textContent = v.mu ? 'Unmute' : 'Mute';
+  if (c.tp) {
+    const on = connected(), idle = v.s === 0, b = !!v.busy;
+    c.bPlay.hidden = true;   /* the transport row has Play / Stop */
+    c.tp.rec.disabled = !on || b || !(idle || v.s === 1); c.tp.rec.classList.toggle('on', v.s === 1);
+    c.tp.rec.title = v.s === 1 ? 'Stop recording (the loop starts playing)' : 'Record';
+    c.tp.play.disabled = !on || b || v.s !== 3;
+    c.tp.stop.disabled = !on || b || v.s !== 2;
+    c.tp.dub.disabled = !on || b || !(v.s === 2 || v.s === 3 || v.s === 4); c.tp.dub.classList.toggle('on', v.s === 4);
+    c.tp.undo.disabled = !on || b;
+    c.tp.clr.disabled = !on || b || idle && !hasAudio;
+  }
   const lock = v.s === 1 || v.s === 4 || !!v.busy;
   c.bLoad.disabled = lock || (ON_MOVE && !connected());
   c.bLib.disabled = c.bLoad.disabled;
@@ -1171,6 +1224,7 @@ function demoSet(i, key, x) {   /* the demo applies what it can see */
 
 /* ═══ LIVE (served by the Move) ═══════════════════════════════════════════ */
 const dl = (p) => '/files/download?path=' + encodeURIComponent(p);
+const feedUrl = (f) => HOST ? HOST.feed(f) : dl(LIVE + '/' + f);
 let ws = null, wsOpen = false, pollBusy = false, everSeen = false;
 const connected = () => wsOpen && G.lastSeqAt && performance.now() - G.lastSeqAt < 2500;
 
@@ -1178,6 +1232,7 @@ function setBadge(kind, text) { $('badge').className = 'badge ' + kind; $('badge
 function notice(html, err) { const n = $('notice'); if (!html) { n.hidden = true; return; } n.hidden = false; n.innerHTML = html; n.classList.toggle('err', !!err); }
 
 function openWs() {
+  if (HOST) { HOST.open({ up: () => { wsOpen = true; ping(); }, down: () => { wsOpen = false; } }); return; }
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/remote-ui'); }
   catch (e) { setTimeout(openWs, 2000); return; }
   ws.onopen = () => { wsOpen = true; ping(); };
@@ -1186,6 +1241,7 @@ function openWs() {
   ws.onmessage = () => { /* we never subscribe; errors land here and are not needed */ };
 }
 function send(key, value) {
+  if (HOST) return wsOpen && !!HOST.send(key, String(value));
   if (!ws || !wsOpen) return false;
   ws.send(JSON.stringify({ type: 'set_param', slot: 0, key: 'overtake_dsp:' + key, value: String(value) }));
   return true;
@@ -1193,14 +1249,14 @@ function send(key, value) {
 function ping() { send('webWatch', '1'); }
 function command(key, value, quiet) {
   if (!ON_MOVE) { demoCommand(key, value); return; }
-  if (!send(key, value) && !quiet) notice('Not connected to the Move yet.', true);
+  if (!send(key, value) && !quiet) notice('Not connected to ' + WHERE + ' yet.', true);
 }
 
 let pollHold = 0;   /* the Move unreachable: try once a second, not ten times */
 async function poll() {
   if (pollBusy || performance.now() < pollHold) return; pollBusy = true;
   try {
-    const r = await fetch(dl(LIVE + '/live.json'), { cache: 'no-store', credentials: 'same-origin' });
+    const r = await fetch(feedUrl('live.json'), { cache: 'no-store', credentials: 'same-origin' });
     if (r.ok) {
       const snap = JSON.parse(await r.text());
       const now = performance.now();
@@ -1213,9 +1269,12 @@ async function poll() {
 function status() {
   const ok = connected();
   $('transport').hidden = !ok;
-  if (!wsOpen) { setBadge('wait', 'Connecting…'); notice('Connecting to the Move…'); }
-  else if (ok) { setBadge('live', 'Live on your Move'); notice(''); }
-  else if (!everSeen) {
+  if (!wsOpen) { setBadge('wait', 'Connecting…'); notice(HOST ? '<b>' + WHERE + ' is not reachable.</b> Retrying by itself…' : 'Connecting to the Move…', !!HOST); }
+  else if (ok) { setBadge('live', HOST ? 'Live in ' + WHERE : 'Live on your Move'); notice(''); }
+  else if (HOST) {
+    setBadge('wait', everSeen ? 'Loopex stopped' : 'Waiting for Loopex');
+    notice(everSeen ? 'Loopex stopped answering in ' + WHERE + '. This page picks it up again by itself.' : '<b>Waiting for Loopex in ' + WHERE + '.</b> This page shows it as soon as the engine runs.');
+  } else if (!everSeen) {
     setBadge('wait', 'Waiting for Loopex');
     notice('<b>Open Loopex on the Move.</b> This page shows it as soon as it runs. (It needs Loopex 0.9.7 or newer.)');
   } else { setBadge('wait', 'Loopex is not running'); notice('Loopex stopped answering: it was closed, or the Move is busy. This page picks it up again by itself.'); }
@@ -1226,7 +1285,7 @@ async function fetchWave(i, rev) {
   const v = V[i]; v.waveRev = rev;
   if (!v.len && v.s !== 1) { v.peaks = null; return; }
   try {
-    const r = await fetch(dl(LIVE + '/w' + String(i + 1).padStart(2, '0') + '.bin'), { cache: 'no-store' });
+    const r = await fetch(feedUrl('w' + String(i + 1).padStart(2, '0') + '.bin'), { cache: 'no-store' });
     if (!r.ok) return;
     const b = new Uint8Array(await r.arrayBuffer());
     if (b.length === COLS * 2) v.peaks = b;
@@ -1306,25 +1365,34 @@ async function loadDecoded(i, ab, base) {
   }
   if (!connected()) throw new Error('not connected');
   const wav = toWav(ab);
-  busy(i, 'Sending ' + base + ' to the Move…', 0.35);
-  await fetch('/files?path=' + encodeURIComponent(LIB_ROOT), { credentials: 'same-origin' }).catch(() => {});   /* sets the CSRF cookie */
-  await postForm('/files/mkdir', { path: LIB_ROOT, name: 'Loopex' }).catch(() => {});
-  await postForm('/files/mkdir', { path: LIB_ROOT + '/Loopex', name: 'Imports' }).catch(() => {});
+  busy(i, 'Sending ' + base + ' to ' + WHERE + '…', 0.35);
   const name = base + '.wav';
-  await postForm('/files/upload', { path: IMPORTS }, { blob: wav.blob, name });
+  let path = IMPORTS + '/' + name;
+  if (HOST) path = await HOST.upload(IMPORTS, name, wav.blob);
+  else {
+    await fetch('/files?path=' + encodeURIComponent(LIB_ROOT), { credentials: 'same-origin' }).catch(() => {});   /* sets the CSRF cookie */
+    await postForm('/files/mkdir', { path: LIB_ROOT, name: 'Loopex' }).catch(() => {});
+    await postForm('/files/mkdir', { path: LIB_ROOT + '/Loopex', name: 'Imports' }).catch(() => {});
+    await postForm('/files/upload', { path: IMPORTS }, { blob: wav.blob, name });
+  }
+  await engineLoad(i, path, wav.cut);
+}
+async function engineLoad(i, path, cut) {   /* webLoad "N:P:path", then wait for the snapshot to report it */
   busy(i, 'Loading into loop ' + (i + 1) + '…', 0.8);
   const done = new Promise((resolve, reject) => { loadWait = { i, seq: G.ld[0], resolve, reject, t: performance.now() }; });
-  if (!send('webLoad', `${i + 1}:1:${IMPORTS}/${name}`)) throw new Error('not connected');
+  if (!send('webLoad', `${i + 1}:1:${path}`)) throw new Error('not connected');
   const timer = new Promise((_, rej) => setTimeout(() => rej(new Error('the Move did not take it (busy saving, or the loop is recording). Try again.')), 12000));
   try { await Promise.race([done, timer]); }
   catch (e) { loadWait = null; throw e; }
-  busy(i, wav.cut ? 'Loaded (cut to 45 s)' : '', 1);
-  if (wav.cut) setTimeout(() => busy(i, ''), 2500);
+  busy(i, cut ? 'Loaded (cut to 45 s)' : '', 1);
+  if (cut) setTimeout(() => busy(i, ''), 2500);
 }
 
 /* ── the Move's library ────────────────────────────────────────────────── */
 let libTarget = 0;
+const byName = (a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' });
 async function listDir(path) {
+  if (HOST) return (await HOST.list(path)).filter((r) => !r.name.startsWith('.') && (r.dir || AUDIO_RE.test(r.name))).sort(byName);
   const r = await fetch('/files?path=' + encodeURIComponent(path), { credentials: 'same-origin' });
   if (!r.ok) throw new Error(r.status);
   const doc = new DOMParser().parseFromString(await r.text(), 'text/html');
@@ -1332,7 +1400,7 @@ async function listDir(path) {
   return [...doc.querySelectorAll('tr.file-row[data-path]')]
     .map((tr) => ({ path: tr.getAttribute('data-path'), name: tr.getAttribute('data-name') || '', dir: tr.getAttribute('data-isdir') === 'true' }))
     .filter((r) => dirOf(r.path) === path && !r.name.startsWith('.') && (r.dir || AUDIO_RE.test(r.name)))
-    .sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+    .sort(byName);
 }
 function openLibrary(i) { libTarget = i; $('libTitle').textContent = 'Load into loop ' + (i + 1); $('lib').showModal(); browse(libLast || LIB_ROOT); }
 let libLast = '';
@@ -1341,7 +1409,7 @@ async function browse(path) {
   const crumbs = $('crumbs'); crumbs.textContent = '';
   const rel = path.slice(LIB_ROOT.length).split('/').filter(Boolean);
   const mk = (label, p) => { const a = document.createElement('a'); a.textContent = label; a.onclick = () => browse(p); return a; };
-  crumbs.append(mk('UserLibrary', LIB_ROOT));
+  crumbs.append(mk(HOST ? 'Library' : 'UserLibrary', LIB_ROOT));
   rel.forEach((seg, k) => { crumbs.append(' / ', mk(seg, LIB_ROOT + '/' + rel.slice(0, k + 1).join('/'))); });
   const rows = $('rows'); rows.innerHTML = '<div class="empty-note">Loading…</div>';
   let list = [];
@@ -1357,6 +1425,10 @@ async function browse(path) {
 }
 async function loadFromMove(i, it) {
   try {
+    if (HOST) {   /* the engine reads the file itself (a WAV in the host's library); nothing to download */
+      if (!/\.wav$/i.test(it.name)) throw new Error('only .wav files load from the ' + WHERE + ' library');
+      await engineLoad(i, it.path, false); return;
+    }
     busy(i, 'Reading ' + it.name + '…', 0.1);
     const r = await fetch(dl(it.path), { credentials: 'same-origin' });
     if (!r.ok) throw new Error('could not read it (' + r.status + ')');

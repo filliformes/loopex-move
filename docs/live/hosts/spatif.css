@@ -1,0 +1,155 @@
+/* Loopex Live as a tab of Spatif (PERFORMANCE). Loaded before the page's own <style>, so everything is scoped by
+ * html[data-host="spatif"] (set by hosts/spatif.js) to win without !important. The page keeps its layout and its
+ * functions; this file only maps its CSS variables onto Spatif's tokens (gui/style.css :root) and re-draws the
+ * controls the way Spatif does: 2 px corners, near-black borders, wells darker than their panel with an inner rim,
+ * mono capitals for section titles, Inter 12 px, slim sliders with a pill thumb, orange accent, cyan for modulation. */
+@font-face { font-family: 'Inter'; font-weight: 400; font-display: swap; src: local('Inter'), url('/fonts/inter-400.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 500; font-display: swap; src: url('/fonts/inter-500.woff2') format('woff2'); }
+@font-face { font-family: 'Inter'; font-weight: 600; font-display: swap; src: url('/fonts/inter-600.woff2') format('woff2'); }
+@font-face { font-family: 'JetBrains Mono'; font-weight: 100 800; font-display: swap; src: url('/fonts/JetBrainsMono.ttf') format('truetype'); }
+
+html:root[data-host="spatif"] {
+  color-scheme: dark;
+  /* Spatif's own tokens (copied from gui/style.css :root) */
+  --c-bg: rgb(30, 30, 30); --c-panel: rgb(42, 42, 42); --c-panel2: rgb(50, 50, 50); --c-panel3: rgb(74, 74, 74);
+  --c-border: rgb(17, 17, 17); --c-well: rgb(24, 24, 24); --c-input: rgb(21, 21, 21);
+  --c-text: rgb(216, 216, 216); --c-muted: rgb(138, 138, 138); --c-dim: rgb(96, 96, 96);
+  --accent-rgb: 255, 142, 15; --mod-rgb: 0, 190, 244;
+  --c-active: rgb(255, 164, 50); --c-send: rgb(165, 140, 255); --c-free: rgb(250, 204, 21);
+  --c-low: rgb(90, 150, 220); --c-danger: rgb(235, 95, 95); --c-ok: rgb(110, 180, 120);
+  --input-inset: inset 0 1px 0 rgba(10, 10, 10, .95), inset 1px 0 0 rgba(10, 10, 10, .5);
+  /* the page's variables -> Spatif's */
+  --bg: var(--c-bg); --bg2: var(--c-well); --panel: var(--c-panel); --panel2: var(--c-panel2);
+  --line: var(--c-border); --line2: var(--c-panel3);
+  --ink: var(--c-text); --dim: var(--c-muted); --faint: var(--c-dim);
+  --accent: rgb(var(--accent-rgb)); --accent2: rgb(var(--mod-rgb)); --accent-ink: #000;
+  --rec: var(--c-danger); --play: var(--c-ok); --dub: var(--c-active); --pause: var(--c-dim); --warn: var(--c-free);
+  --h1: var(--c-text); --h2: rgb(var(--mod-rgb)); --h3: var(--c-send); --h4: var(--c-free);
+  --wave: rgb(78, 78, 78); --wave-in: rgba(var(--accent-rgb), .6); --win: rgba(var(--accent-rgb), .09);
+  --fam-loops: var(--c-low); --fam-grains: rgb(232, 128, 190); --fam-pitch: var(--c-send); --fam-time: var(--c-free); --fam-palfx: var(--c-danger);
+  --mono: 'JetBrains Mono', ui-monospace, Menlo, Consolas, monospace;
+  --sans: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --r: 4px;
+  --on-color: #000; --scrim: rgba(0, 0, 0, .55); --shadow: rgba(0, 0, 0, .6);
+}
+
+/* base */
+html[data-host="spatif"] body { font: 12px/1.35 var(--sans); font-feature-settings: 'ss01', 'cv11'; }
+html[data-host="spatif"] ::-webkit-scrollbar { width: 10px; height: 10px; }
+html[data-host="spatif"] ::-webkit-scrollbar-thumb { background: var(--c-panel3); border-radius: 2px; }
+html[data-host="spatif"] ::-webkit-scrollbar-track { background: transparent; }
+html[data-host="spatif"] * { scrollbar-color: var(--c-panel3) transparent; }
+
+/* buttons: Spatif's .btn (panel2 fill, near-black border, 2 px corners); .primary is its .btn.accent */
+html[data-host="spatif"] button { border-radius: 2px; padding: 4px 9px; background: var(--c-panel2); border-color: var(--c-border); font-size: 11.5px; }
+html[data-host="spatif"] button:hover:not(:disabled) { background: var(--c-panel3); border-color: var(--c-border); }
+html[data-host="spatif"] button:disabled { opacity: .4; }
+html[data-host="spatif"] button.primary { background: rgba(var(--accent-rgb), .16); border-color: rgba(var(--accent-rgb), .55); color: var(--accent); font-weight: 400; }
+html[data-host="spatif"] button.primary:hover:not(:disabled) { background: rgba(var(--accent-rgb), .26); border-color: var(--accent); }
+html[data-host="spatif"] a { color: var(--accent); }
+html[data-host="spatif"] .acts button { padding: 2px 8px; font-size: 11px; }
+
+/* the page's own title bar is Spatif's top bar here: keep the status (badge, tempo, chips), drop the brand and the hints */
+html[data-host="spatif"] header { background: var(--c-panel); backdrop-filter: none; border-bottom: 1px solid var(--c-border); padding: 6px 12px; gap: 10px; }
+html[data-host="spatif"] .brand,
+html[data-host="spatif"] .h-hint,
+html[data-host="spatif"] #toMove,
+html[data-host="spatif"] footer { display: none; }
+html[data-host="spatif"] .badge,
+html[data-host="spatif"] .chip { border-radius: 2px; background: var(--c-input); border-color: var(--c-border); font: 10.5px var(--mono); color: var(--c-muted); }
+html[data-host="spatif"] .chip { color: var(--c-text); height: 22px; }
+html[data-host="spatif"] .chip.open { border-color: var(--accent); background: var(--c-input); }
+html[data-host="spatif"] .chip .cl { font-size: 9px; color: var(--c-dim); }
+html[data-host="spatif"] .badge i { background: var(--c-danger); }
+html[data-host="spatif"] .badge.live i { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+html[data-host="spatif"] .badge.wait i { background: var(--c-free); box-shadow: none; }
+html[data-host="spatif"] .transport { font-size: 10.5px; color: var(--c-muted); }
+html[data-host="spatif"] .notice { margin: 8px 8px 0; padding: 8px 11px; border-radius: 4px; background: var(--c-panel); border-color: var(--c-border); font-size: 11.5px; }
+html[data-host="spatif"] .notice.err { border-color: rgba(235, 95, 95, .55); }
+html[data-host="spatif"] .notice code { background: var(--c-input); box-shadow: var(--input-inset); border-radius: 2px; }
+
+/* panels: the loop cards, the FX cards, the inspector, the sequencer bar */
+html[data-host="spatif"] #pads { padding: 8px 8px 0; gap: 8px; }
+html[data-host="spatif"] .slot,
+html[data-host="spatif"] .fx,
+html[data-host="spatif"] aside#insp,
+html[data-host="spatif"] #seqbar { background: var(--c-panel); border-color: var(--c-border); border-radius: 4px; }
+html[data-host="spatif"] .slot.sel { border-color: var(--c-border); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), .7); }
+html[data-host="spatif"] .slot.over { border-color: var(--accent); background: rgba(var(--accent-rgb), .08); }
+html[data-host="spatif"] .fx.on { border-color: var(--c); }
+html[data-host="spatif"] aside#insp { margin: 8px; }
+html[data-host="spatif"] #seqbar { margin: 0 8px 8px; }
+html[data-host="spatif"] canvas.wave,
+html[data-host="spatif"] #inWave,
+html[data-host="spatif"] #fxPad { border-radius: 2px; background: var(--c-well); }
+html[data-host="spatif"] .fx canvas.scene { border-radius: 2px; }
+html[data-host="spatif"] .led { border-radius: 50%; }
+html[data-host="spatif"] .tag { border-radius: 2px; }
+html[data-host="spatif"] .name { font-size: 12px; font-weight: 600; }
+html[data-host="spatif"] .in-h .nm { font-size: 13px; font-weight: 600; }
+html[data-host="spatif"] .top .ic { border-radius: 2px; }
+
+/* titles: Spatif's .panelhead / .secthead (mono, spaced capitals) */
+html[data-host="spatif"] .sec-h { font: 600 10px var(--mono); letter-spacing: .14em; color: var(--c-muted); }
+html[data-host="spatif"] .sec-h b { color: var(--c-muted); letter-spacing: .14em; }
+html[data-host="spatif"] .sec-h .seq { font-weight: 400; }
+html[data-host="spatif"] .grp h4 { font: 600 10px var(--mono); letter-spacing: .14em; color: var(--accent); padding-bottom: 3px;
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); }
+html[data-host="spatif"] .ctl label { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; color: var(--c-muted); overflow: hidden; text-overflow: ellipsis; }
+html[data-host="spatif"] .ctl.chg label { color: var(--c-text); }
+html[data-host="spatif"] .ctl .val { font-size: 11px; }
+html[data-host="spatif"] .in-win,
+html[data-host="spatif"] .meta { font-size: 10.5px; }
+html[data-host="spatif"] .in-win .hint { font-size: 10.5px; color: var(--c-dim); }
+
+/* inputs, selects, sliders (Spatif's slim line + pill thumb) */
+html[data-host="spatif"] select,
+html[data-host="spatif"] .ctl select,
+html[data-host="spatif"] #pop select,
+html[data-host="spatif"] #spop select,
+html[data-host="spatif"] #seqbar select { background: var(--c-input); border: 1px solid var(--c-border); border-radius: 2px; box-shadow: var(--input-inset); }
+html[data-host="spatif"] select:focus { outline: none; border-color: var(--accent); }
+html[data-host="spatif"] input[type=range] { height: 16px; }
+html[data-host="spatif"] input[type=range]::-webkit-slider-runnable-track { background: linear-gradient(to right, var(--accent) var(--f, 0%), rgba(216, 216, 216, .17) var(--f, 0%)); }
+html[data-host="spatif"] input[type=range]::-moz-range-track { background: linear-gradient(to right, var(--accent) var(--f, 0%), rgba(216, 216, 216, .17) var(--f, 0%)); }
+html[data-host="spatif"] input[type=range].bi::-webkit-slider-runnable-track { background: linear-gradient(to right, rgba(216, 216, 216, .17) var(--a, 50%), var(--accent) var(--a, 50%), var(--accent) var(--b, 50%), rgba(216, 216, 216, .17) var(--b, 50%)); }
+html[data-host="spatif"] input[type=range].bi::-moz-range-track { background: linear-gradient(to right, rgba(216, 216, 216, .17) var(--a, 50%), var(--accent) var(--a, 50%), var(--accent) var(--b, 50%), rgba(216, 216, 216, .17) var(--b, 50%)); }
+html[data-host="spatif"] input[type=range]::-webkit-slider-thumb { width: 8px; height: 15px; margin-top: -5.5px; border-radius: 4px; background: var(--accent); border: 0; }
+html[data-host="spatif"] input[type=range]::-moz-range-thumb { width: 8px; height: 15px; border-radius: 4px; background: var(--accent); border: 0; }
+
+/* segmented choices: Spatif's .seg (on = accent text on panel3) */
+html[data-host="spatif"] .seg,
+html[data-host="spatif"] .stp { border-color: var(--c-border); border-radius: 2px; }
+html[data-host="spatif"] .seg button { background: var(--c-panel2); color: var(--c-muted); font: 11px var(--mono); border-radius: 0; }
+html[data-host="spatif"] .seg button + button { border-left-color: var(--c-border); }
+html[data-host="spatif"] .seg button.on { background: var(--c-panel3); color: var(--accent); font-weight: 400; }
+html[data-host="spatif"] .stp { background: var(--c-panel2); }
+html[data-host="spatif"] .stp button { background: transparent; }
+html[data-host="spatif"] #spop .spa button.on { background: var(--accent-a, rgba(var(--accent-rgb), .16)); color: var(--accent); border-color: rgba(var(--accent-rgb), .55); font-weight: 400; }
+
+/* the FX sequencer bar */
+html[data-host="spatif"] .sb-l { font-size: 10px; letter-spacing: .14em; background: transparent; border-color: transparent; }
+html[data-host="spatif"] .st { border-radius: 2px; background: var(--c-input); border-color: var(--c-border); }
+html[data-host="spatif"] .st.has { border-color: color-mix(in srgb, var(--c) 55%, var(--c-border)); }
+html[data-host="spatif"] .st.ext { border-radius: 0 2px 2px 0; background: color-mix(in srgb, var(--c) 14%, var(--c-input)); }
+html[data-host="spatif"] .st.play { border-color: var(--c-text); background: color-mix(in srgb, var(--c-text) 18%, var(--c-input)); box-shadow: 0 0 0 1px var(--c-text); }
+html[data-host="spatif"] .sb-run { border-radius: 50%; background: var(--c-panel3); }
+html[data-host="spatif"] .sb-clr.armed { color: #000; }
+
+/* popovers, the library dialog */
+html[data-host="spatif"] #pop,
+html[data-host="spatif"] #spop { background: rgb(38, 38, 38); border-color: var(--c-border); border-radius: 4px; }
+html[data-host="spatif"] #pop .ph,
+html[data-host="spatif"] #spop .ph { font: 600 11px var(--mono); letter-spacing: .1em; color: var(--accent); }
+html[data-host="spatif"] #pop .prow label,
+html[data-host="spatif"] #spop .prow label { font: 500 9.5px var(--mono); letter-spacing: .1em; text-transform: uppercase; }
+html[data-host="spatif"] dialog { border-radius: 4px; border-color: var(--c-border); background: var(--c-panel); }
+html[data-host="spatif"] .dlg-h { font: 600 10px var(--mono); letter-spacing: .14em; color: var(--c-muted); border-bottom-color: var(--c-border); }
+html[data-host="spatif"] .crumbs { border-bottom-color: var(--c-border); font: 10.5px var(--mono); }
+html[data-host="spatif"] .row:hover { background: var(--c-panel2); }
+html[data-host="spatif"] .row.file .ic { color: var(--accent); }
+
+/* the per-loop transport row (hosts that set transport = true) */
+html[data-host="spatif"] .tp button { border-radius: 2px; padding: 0; }
+html[data-host="spatif"] .tp button.on { background: var(--c-panel3); }
+html[data-host="spatif"] .tp .t-clr.armed { color: #000; }

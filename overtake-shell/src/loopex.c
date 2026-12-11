@@ -36,6 +36,11 @@
 #include <math.h>
 #include <stdio.h>
 #include <time.h>
+#ifdef LOOPEX_HOSTED   /* hosted build (Spatif): POSIX or MSVC shims, one header */
+#include "lx_compat.h"
+#include "loopex_hosted_engine.h"
+#include <stdatomic.h>
+#else
 #include <pthread.h>
 #include <semaphore.h>
 #include <stdatomic.h>
@@ -46,6 +51,7 @@
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <fcntl.h>
+#endif
 #include "plugin_api_v1.h"
 #include "palette_fx.h"   /* 24-effect Palette engine for the send buses */
 
@@ -116,6 +122,23 @@ void *ps_create(float sr, int blockMax, int staggerSamples); void ps_destroy(voi
 int ps_latency(void *h); void ps_set_semitones(void *h, float semitones); void ps_process(void *h, float *l, float *r, int n);
 
 static const host_api_v1_t *g_host = NULL;
+#ifdef LOOPEX_HOSTED   /* every path the engine touches, set once by loopex_hosted_set_dirs() before create_instance */
+static char lx_dir_data[LX_DIR_MAX], lx_dir_sess[LX_DIR_MAX+16], lx_dir_sessold[LX_DIR_MAX+32],
+            lx_dir_prof_on[LX_DIR_MAX+32], lx_dir_prof_txt[LX_DIR_MAX+32], lx_dir_live[LX_LIVE_MAX];
+static size_t lx_dir_data_len;
+int loopex_hosted_set_dirs(const char *data_dir, const char *live_dir){
+    if(!data_dir||!live_dir) return 0;
+    size_t dl=strlen(data_dir), ll=strlen(live_dir);
+    if(dl==0||dl>=LX_DIR_MAX||ll==0||ll>=LX_LIVE_MAX) return 0;
+    memcpy(lx_dir_data,data_dir,dl+1); memcpy(lx_dir_live,live_dir,ll+1);
+    lx_dir_data_len=dl;
+    snprintf(lx_dir_sess,sizeof lx_dir_sess,"%s/sessions",lx_dir_data);
+    snprintf(lx_dir_sessold,sizeof lx_dir_sessold,"%s/sessions-old",lx_dir_data);
+    snprintf(lx_dir_prof_on,sizeof lx_dir_prof_on,"%s/loopex-prof.on",lx_dir_data);
+    snprintf(lx_dir_prof_txt,sizeof lx_dir_prof_txt,"%s/loopex-prof.txt",lx_dir_data);
+    return 1;
+}
+#endif
 
 #define SR              44100.0
 #define TWOPI           (2.0 * M_PI)
@@ -123,6 +146,22 @@ static const host_api_v1_t *g_host = NULL;
 #define LOOP_SECONDS    45
 #define LOOP_SAMPLES    ((int)(SR * LOOP_SECONDS))
 #define FLUTTER_BUF     1024
+#ifdef LOOPEX_HOSTED
+/* WAVs may only come from under data_dir. A plain prefix test let data_dir "D:/lx" accept "D:/lxother/x.wav": the prefix
+ * must end on a separator. '\' counts as '/', and on Windows the drive and names compare without case. */
+static int lx_webload_bad(const char *p){
+    for(size_t i=0;i<lx_dir_data_len;i++){ char a=p[i], b=lx_dir_data[i]; if(!a) return 1;
+        if(a=='\\') a='/';
+#ifdef _WIN32
+        if(a>='A'&&a<='Z') a=(char)(a+32); if(b>='A'&&b<='Z') b=(char)(b+32);
+#endif
+        if(a!=b) return 1; }
+    return !(p[lx_dir_data_len]=='/'||p[lx_dir_data_len]=='\\');
+}
+#define LX_WEBLOAD_BAD(path) lx_webload_bad(path)
+#else
+#define LX_WEBLOAD_BAD(path) (strncmp(path,"/data/UserData/",15)!=0)
+#endif
 /* ---- Utilities ---- */
 static inline float lb_clampf(float x, float lo, float hi) { if(x!=x)return lo; return x < lo ? lo : (x > hi ? hi : x); }
 static inline double lb_clampd(double x, double lo, double hi) { if(x!=x)return lo; return x < lo ? lo : (x > hi ? hi : x); }
@@ -735,8 +774,19 @@ static int  get_param(void *inst, const char *key, char *buf, int buf_len);
  * (UserLibrary is what the Schwung Manager's file browser shows, next to Magneto Recs; before
  * 0.9.5 it was /data/UserData/schwung/loopex-sessions with tNN.raw - migrated on first scan)
  * (outside the module dir so reinstalls keep sessions — per the Overtake SDK). */
+#ifdef LOOPEX_HOSTED   /* paths come from loopex_hosted_set_dirs() (see loopex_hosted_engine.h) */
+#define SESS_DIR_BASE lx_dir_sess
+#define SESS_DIR_OLD  lx_dir_sessold
+#define SESS_DIR_PARENT lx_dir_data
+#define PROF_ON_PATH  lx_dir_prof_on
+#define PROF_TXT_PATH lx_dir_prof_txt
+#else
 #define SESS_DIR_BASE "/data/UserData/UserLibrary/Loopex"
 #define SESS_DIR_OLD  "/data/UserData/schwung/loopex-sessions"   /* pre-0.9.5 location */
+#define SESS_DIR_PARENT "/data/UserData/UserLibrary"
+#define PROF_ON_PATH  "/data/UserData/schwung/loopex-prof.on"
+#define PROF_TXT_PATH "/data/UserData/schwung/loopex-prof.txt"
+#endif
 #define NUM_SLOTS 64
 /* Worker-only: refresh the slot-name cache from disk. */
 /* One-time move of pre-0.9.5 sessions into UserLibrary. rename() within /data is an atomic
@@ -764,7 +814,7 @@ static int raw_to_wav(const char *raw,const char *wav){   /* WORKER ONLY: a 45 s
  * did not. */
 static void session_migrate(void){
     struct stat st; char a[352],b[352],p[352];
-    mkdir("/data/UserData/UserLibrary",0777); mkdir(SESS_DIR_BASE,0777);
+    mkdir(SESS_DIR_PARENT,0777); mkdir(SESS_DIR_BASE,0777);
     for(int n=1;n<=NUM_SLOTS;n++){
         snprintf(b,sizeof b,"%s/session%02d",SESS_DIR_BASE,n);
         snprintf(a,sizeof a,"%s/slot%d",SESS_DIR_OLD,n);  if(stat(a,&st)==0 && stat(b,&st)!=0) rename(a,b);
@@ -884,9 +934,11 @@ static inline void lb_enable_ftz(void);   /* FPCR.FZ is PER THREAD: every worker
 static void *ps_worker(void *arg){
     int parity=((struct { void *s; int parity; }*)arg)->parity; loopex_t *s=(loopex_t*)((struct { void *s; int parity; }*)arg)->s;
     lb_enable_ftz();   /* the phase vocoder's bins decay to denormals on silent loops: without this the worker crawls and misses deadlines */
+#ifndef LOOPEX_HOSTED
     setpriority(PRIO_PROCESS,(id_t)syscall(SYS_gettid),-10);   /* still SCHED_OTHER (never above Move's realtime threads), but first in line
                                                               * among the ordinary ones: at nice 0 both workers stalled >23 ms about
                                                               * every two seconds with 12 pitched loops */
+#endif
     while(1){
         sem_wait(&s->psSem[parity]);
         if(atomic_load(&s->psCancel)) break;
@@ -904,8 +956,8 @@ static void *ps_worker(void *arg){
     return NULL;
 }
 static void prof_dump(loopex_t *s){
-    struct stat st; if(stat("/data/UserData/schwung/loopex-prof.on",&st)!=0) return;
-    FILE *f=fopen("/data/UserData/schwung/loopex-prof.txt","w"); if(!f) return;
+    struct stat st; if(stat(PROF_ON_PATH,&st)!=0) return;
+    FILE *f=fopen(PROF_TXT_PATH,"w"); if(!f) return;
     double ta=0,tp=0;
     fprintf(f,"%-12s %8s %8s   (us per 128-frame block; budget 2902, slack ~2370)\n","stage","avg","peak");
     for(int i=0;i<PROF_N;i++){ fprintf(f,"%-12s %8.1f %8.1f\n",PROF_NAME[i],s->profAvg[i],s->profPk[i]); ta+=s->profAvg[i]; tp+=s->profPk[i]; s->profPk[i]=0.0; }
@@ -916,20 +968,32 @@ static void prof_dump(loopex_t *s){
         fprintf(f,"shifter ACTIVE on loop %d: Pit=%.4f (%.2f st) mix=%.3f warm=%d/%d late=%ld longest=%d blocks\n",i+1,v->clock,v->clock*12.0f,v->psMix,v->psWarm,v->psLat,v->psLateCount,v->psLateMax); }
     fclose(f);
 }
+#ifdef LOOPEX_HOSTED
+#define LIVE_LINK lx_dir_live
+#define LX_LIVE_PB 400
+#define LX_LIVE_PB_T 408
+#else
 #define LIVE_LINK "/data/UserData/schwung/loopex-live"   /* what the manager serves (/files/download) */
 #define LIVE_SHM  "/dev/shm/loopex-live"                  /* where the bytes actually go: RAM */
+#define LX_LIVE_PB 160
+#define LX_LIVE_PB_T 168
+#endif
 #define LIVE_COLS 512
 static void live_setup(loopex_t *s){   /* WORKER: once. A symlink inside UserData into tmpfs; else a plain folder */
     struct stat st;
+#ifdef LOOPEX_HOSTED
+    mkdir(LIVE_LINK,0775);   /* a plain folder: the host picks it (a RAM disk if it likes) */
+#else
     if(stat("/dev/shm",&st)==0 && S_ISDIR(st.st_mode)){
         mkdir(LIVE_SHM,0775);
         if(lstat(LIVE_LINK,&st)!=0) { if(symlink(LIVE_SHM,LIVE_LINK)!=0) mkdir(LIVE_LINK,0775); }
     } else mkdir(LIVE_LINK,0775);
+#endif
     s->liveOk=(stat(LIVE_LINK,&st)==0 && S_ISDIR(st.st_mode));
     for(int i=0;i<NUM_VOICES;i++){ s->wvBuf[i]=NULL; s->wvLen[i]=-1; s->wvState[i]=-1; s->wvAt[i]=0; s->wvRev[i]=0; }
 }
 static int live_write(const char *name, const void *data, size_t len){   /* tmp + rename: the page never reads half a file */
-    char p[160], t[168]; snprintf(p,sizeof p,"%s/%s",LIVE_LINK,name); snprintf(t,sizeof t,"%s.tmp",p);
+    char p[LX_LIVE_PB], t[LX_LIVE_PB_T]; snprintf(p,sizeof p,"%s/%s",LIVE_LINK,name); snprintf(t,sizeof t,"%s.tmp",p);
     FILE *f=fopen(t,"wb"); if(!f) return 0;
     int ok=(fwrite(data,1,len,f)==len); if(fclose(f)!=0) ok=0;
     if(ok) ok=(rename(t,p)==0); if(!ok) remove(t);
@@ -1068,7 +1132,7 @@ static void *session_worker(void *arg){
         snprintf(dir,sizeof dir,"%s/session%02d",SESS_DIR_BASE,slot);
         if(req==1){                                   /* ---- SAVE ---- */
             atomic_store(&s->sio.status,1);
-            mkdir("/data/UserData/UserLibrary",0777); mkdir(SESS_DIR_BASE,0777); mkdir(dir,0777);
+            mkdir(SESS_DIR_PARENT,0777); mkdir(SESS_DIR_BASE,0777); mkdir(dir,0777);
             snprintf(path,sizeof path,"%s/state.txt",dir);
             FILE *f=fopen(path,"w"); if(f){ fputs(s->sio.stateBuf,f); fclose(f); }
             for(int i=0;i<NUM_VOICES;i++){
@@ -2396,6 +2460,12 @@ static void voice_render(Voice *v, loopex_t *s, int n, double *outL, double *out
     int playing=(v->state==VS_PLAYING||v->state==VS_OVERDUBBING);
     int scrubbing=(v->scrubTimer>0)||(v->scrubMix>0.0005f);
     int LEN=__atomic_load_n(&v->loopLen,__ATOMIC_ACQUIRE);
+#ifdef LOOPEX_HOSTED
+    /* voice_idle() checked its own load of loopLen; the sio worker (session load, clone) may have zeroed it since, and
+     * with LEN 0 the wrap `while(ap>=(double)LEN) ap-=(double)LEN` below never ends: the audio thread hung there in
+     * lx_stress (gdb: voice_render, loopex.c `while(ap>=LEN)`). The Move build has the same window (not changed here). */
+    if(LEN<=0) return;
+#endif
     /* The window GLIDES (~7.5 ms) instead of jumping per detent: a teleported window moved the
      * playhead's position relative to it - the edge-fade gain jumped, and a window leaping past the
      * head wrapped it instantly mid-signal: clicks when scrubbing Start. Sliding, every edge is
@@ -2794,6 +2864,13 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     s->perfTrem=0.0f; s->perfTremRate=0.08f; s->punchWidth=0.5f;   /* rate default -> di 0 = one pump per beat */
     s->masterEQ=1; s->masterGlue=0.0f;   /* 1 = MEQ_962 (enum declared later); asserted below */ s->tapeLimit=0.0f; master_eq_update(s); s->inSource=0; s->inChan=0; s->inSrcLive=1; s->tdCache=-1.0f; s->tdG=1.0; s->tdMk=1.0; s->loopFilterMode=0;
     s->laShm=NULL; s->laFd=-1; s->laRead=0; s->laSlotCur=-1;
+#ifdef LOOPEX_HOSTED
+    /* hosted: no Link Audio (M1-4 absent -> they fall back to Line); the S1-4 rings are private memory the host fills
+     * once per block through loopex_hosted_feed_stems(), same ring layout and same private-cursor read as the shm. */
+    s->bpaShm=NULL; s->bpaFd=-1; s->bpaRead=0; s->bpaSlotCur=-1;
+    s->bpaShm=(bpa_shm_t*)calloc(1,sizeof(bpa_shm_t));
+    if(s->bpaShm){ s->bpaShm->magic=BPA_MAGIC; s->bpaShm->version=1; }
+#else
     { int fd=shm_open(LA_IN_SHM_NAME,O_RDONLY,0);   /* map Move's per-track audio if the host is streaming it */
       if(fd>=0){ void *p=mmap(NULL,sizeof(la_in_shm_t),PROT_READ,MAP_SHARED,fd,0);
         if(p!=MAP_FAILED) { s->laShm=(la_in_shm_t*)p; s->laFd=fd; } else close(fd); } }
@@ -2801,6 +2878,7 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     { int fd=shm_open(BPA_SHM_NAME,O_RDONLY,0);     /* map Schwung's published stems if link_audio_publish is on */
       if(fd>=0){ void *p=mmap(NULL,sizeof(bpa_shm_t),PROT_READ,MAP_SHARED,fd,0);
         if(p!=MAP_FAILED) { s->bpaShm=(bpa_shm_t*)p; s->bpaFd=fd; } else close(fd); } }
+#endif
     s->sendAType=14;s->sendBType=17;s->sendAM1=0.4f;s->sendAM2=0.5f;s->sendADrift=0.2f;s->sendBM1=0.5f;s->sendBM2=0.5f;s->sendBDrift=0.2f;
     if(s->busA)pfx_select(s->busA,s->sendAType); if(s->busB)pfx_select(s->busB,s->sendBType);
     s->stMix=0.0f;s->stStep=0.3f;s->stOdds=0.5f;s->stSize=0.5f;s->stReach=0.3f;s->stKind=0;s->stStepLeft=1;s->stRng=0x2233aa55u;
@@ -2813,11 +2891,13 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     s->webSeen=-1000000000L; atomic_store(&s->webLoadVoice,-1);
     if(pthread_create(&s->sio.th,NULL,session_worker,s)==0){
         s->sio.active=1;
+#ifndef LOOPEX_HOSTED   /* hosted: the host's OS schedules the workers, no pinning to Move's cores 0-2 */
         struct sched_param sp; memset(&sp,0,sizeof sp);
         pthread_setschedparam(s->sio.th,SCHED_OTHER,&sp);
         cpu_set_t cs; CPU_ZERO(&cs); CPU_SET(0,&cs); CPU_SET(1,&cs); CPU_SET(2,&cs);
         pthread_setaffinity_np(s->sio.th,sizeof(cs),&cs);
         pthread_setname_np(s->sio.th,"lpx-sio");   /* visible as the thread comm under /proc (world-readable, unlike maps) */
+#endif
         atomic_store(&s->sio.request,4);   /* populate the slot-name cache off the callback */
     }
     /* Pitch-shifter worker: same discipline (SCHED_OTHER, cores 0-2), woken per block by sem_post. */
@@ -2825,11 +2905,13 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     for(int w=0;w<2;w++){ s->psArg[w].s=s; s->psArg[w].parity=w;
         if(sem_init(&s->psSem[w],0,0)==0 && pthread_create(&s->psTh[w],NULL,ps_worker,&s->psArg[w])==0){
             s->psThActive[w]=1;
+#ifndef LOOPEX_HOSTED
             struct sched_param sp2; memset(&sp2,0,sizeof sp2);
             pthread_setschedparam(s->psTh[w],SCHED_OTHER,&sp2);
             cpu_set_t cs2; CPU_ZERO(&cs2); CPU_SET(0,&cs2); CPU_SET(1,&cs2); CPU_SET(2,&cs2);
             pthread_setaffinity_np(s->psTh[w],sizeof(cs2),&cs2);
             pthread_setname_np(s->psTh[w],w?"lpx-ps1":"lpx-ps0");
+#endif
         } }
     /* Overtake: no sample browser (file I/O forbidden on the audio callback; live
      * looping records from the input). Browser stays empty and harmless. */
@@ -2843,7 +2925,11 @@ static void destroy_instance(void *inst){loopex_t *s=(loopex_t*)inst;if(!s)retur
     { size_t nb=(size_t)LOOP_SAMPLES*sizeof(int16_t); for(int i=0;i<NUM_VOICES;i++){ munmap(s->voice[i].bufferL,nb); munmap(s->voice[i].bufferR,nb); ps_destroy(s->voice[i].ps); } }
     for(int i=0;i<4;i++){free(s->drL[i]);free(s->drR[i]);}
     if(s->laShm)munmap(s->laShm,sizeof(la_in_shm_t)); if(s->laFd>=0)close(s->laFd);
+#ifdef LOOPEX_HOSTED
+    free(s->bpaShm);
+#else
     if(s->bpaShm)munmap(s->bpaShm,sizeof(bpa_shm_t)); if(s->bpaFd>=0)close(s->bpaFd);
+#endif
     if(s->busA)pfx_destroy(s->busA); if(s->busB)pfx_destroy(s->busB); if(s->punchFx)pfx_destroy(s->punchFx);
     { size_t nb=(size_t)LOOP_SAMPLES*sizeof(int16_t); for(int k=0;k<UNDO_N;k++){ munmap(s->hist[k].bufL,nb); munmap(s->hist[k].bufR,nb); munmap(s->hist[k].gen,nb); } }   /* voice + record buffers are one permuted set: unmapping both frees all */
     free(s);}
@@ -3470,9 +3556,16 @@ static inline void lb_enable_ftz(void){
     uint64_t v; __asm__ __volatile__("mrs %0, fpcr" : "=r"(v));
     v |= (1ull<<24);   /* FZ */
     __asm__ __volatile__("msr fpcr, %0" :: "r"(v));
+#elif defined(LOOPEX_HOSTED)
+    lx_enable_ftz();   /* x86: MXCSR FTZ + DAZ, per thread (lx_compat.h) */
 #endif
 }
 
+#ifdef LOOPEX_HOSTED
+#define LX_BPA_ACTIVE && s->bpaShm->slots[bpaSlot].active   /* the host marks a stem it did not give this block as not there */
+#else
+#define LX_BPA_ACTIVE
+#endif
 /* ---- Render Block ---- */
 /* ---- Drift: a global drifting-delay memory, after Soma COSMOS -------------
  * Four delay lines of coprime length, each read at a slowly drifting tap, with
@@ -3590,7 +3683,7 @@ static void render_block(void *inst, int16_t *out_interleaved_lr, int frames) {
      * active=0 yet valid), and never advance past wp, so a stem that stops just goes
      * silent instead of looping stale samples. */
     int bpaSlot=(s->inSource>=2&&s->inSource<=5)?(s->inSource-2):-1; uint32_t bpaBase=0; int bpaOn=0;
-    if(bpaSlot>=0 && s->bpaShm && s->bpaShm->magic==BPA_MAGIC){
+    if(bpaSlot>=0 && s->bpaShm && s->bpaShm->magic==BPA_MAGIC LX_BPA_ACTIVE){
         bpa_slot_t *PS=&s->bpaShm->slots[bpaSlot];
         uint32_t wp=__atomic_load_n(&PS->write_pos,__ATOMIC_ACQUIRE); uint32_t need=(uint32_t)(frames*2);
         if(s->bpaSlotCur!=bpaSlot){ s->bpaRead=wp-need; s->bpaSlotCur=bpaSlot; }
@@ -3962,6 +4055,9 @@ static void voice_odub(loopex_t *s, int vi) {
     }
 }
 
+#ifdef LOOPEX_HOSTED   /* the same arithmetic as the statement-expression PFX_REMAP below, for compilers without ({ }) */
+static float lx_pfx_remap(float x, float span){ int id=(int)(x*span+0.5f); if(id<0)id=0; if(id>=PFX_NUM)id=PFX_NUM-1; return (float)pfxIdPos[id]/(float)(PFX_NUM-1); }
+#endif
 static void set_param(void *inst, const char *key, const char *val) {
     loopex_t *s=(loopex_t*)inst;if(!key||!val)return;
     /* State restore: the host hands back the whole blob from get_param("state").
@@ -3998,7 +4094,11 @@ static void set_param(void *inst, const char *key, const char *val) {
          * in the pad's own setting and in every FX-sequencer lock of that pad. (A 0.9.6 dev build wrote
          * pfxv=30: an engine id over 30.) */
         if(!strstr(val,"pfxo=") && strstr(val,"pfx15=")){ float span=strstr(val,"pfxv=")?29.0f:28.0f; char b[48];
+#ifdef LOOPEX_HOSTED
+            #define PFX_REMAP(x) lx_pfx_remap((x),span)
+#else
             #define PFX_REMAP(x) ({ int _id=(int)((x)*span+0.5f); if(_id<0)_id=0; if(_id>=PFX_NUM)_id=PFX_NUM-1; (float)pfxIdPos[_id]/(float)(PFX_NUM-1); })
+#endif
             snprintf(b,sizeof b,"15:0:%.6f",(double)PFX_REMAP(s->punchParams[15][0])); set_param(inst,"pfx",b);
             for(int i=0;i<FXSEQ_STEPS;i++){ FxStep *st=&s->fx.st[i];
                 for(int k=0;k<st->n&&k<FXSEQ_MAXPADS;k++) if(st->pad[k]==15) st->lock[k][0]=PFX_REMAP(st->lock[k][0]); }
@@ -4042,7 +4142,7 @@ static void set_param(void *inst, const char *key, const char *val) {
         int vi=atoi(val)-1; const char *c1=strchr(val,':'); const char *c2=c1?strchr(c1+1,':'):NULL;
         if(vi<0||vi>=NUM_VOICES||!c2) return;
         const char *path=c2+1; size_t pl=strlen(path);
-        if(pl<20||pl>=sizeof s->webLoadPath||strncmp(path,"/data/UserData/",15)!=0||strstr(path,"..")) return;
+        if(pl<20||pl>=sizeof s->webLoadPath||LX_WEBLOAD_BAD(path)||strstr(path,"..")) return;
         if(atomic_load(&s->sio.request)||atomic_load(&s->sio.busy)||atomic_load(&s->sio.applyState)||undo_holds(s,vi)) return;
         Voice *v=&s->voice[vi]; if(v->state==VS_RECORDING||v->state==VS_OVERDUBBING) return;
         if(s->dynRecVoice==vi) return;
@@ -4661,3 +4761,21 @@ static plugin_api_v2_t api = {
 };
 
 plugin_api_v2_t *move_plugin_init_v2(const host_api_v1_t *host) { g_host = host; return &api; }
+#ifdef LOOPEX_HOSTED
+/* Audio thread, once per block, BEFORE render_block with the same frame count: put the host's stems into the S1-4 rings.
+ * stem[i] = interleaved int16 L/R (frames*2), or NULL = that stem is not there (the slot is marked inactive and an InSrc
+ * pointing at it falls back to Line). Same SPSC layout the Move's shm publisher writes; render_block reads it with its
+ * own cursor, exactly as on the Move. */
+void loopex_hosted_feed_stems(void *inst, const int16_t *const stem[4], int frames){
+    loopex_t *s=(loopex_t*)inst; if(!s||!s->bpaShm) return;
+    if(frames>128)frames=128; if(frames<0)frames=0;
+    for(int i=0;i<4;i++){ bpa_slot_t *PS=&s->bpaShm->slots[i];
+        if(!stem[i]){ PS->active=0; continue; }
+        uint32_t wp=PS->write_pos;
+        for(int k=0;k<frames*2;k++) PS->ring[(wp+(uint32_t)k)&BPA_RING_MASK]=stem[i][k];
+        __atomic_store_n(&PS->write_pos,wp+(uint32_t)(frames*2),__ATOMIC_RELEASE);
+        PS->active=1; }
+}
+/* Tests only (lx_stress clock): the engine's beat grid, read on the thread that renders. */
+double loopex_hosted_beat(void *inst){ return inst?((loopex_t*)inst)->beatPos:0.0; }
+#endif

@@ -1,0 +1,71 @@
+'use strict';
+/* Loopex Live hosted by Spatif (the PERFORMANCE tab). Loaded BEFORE the page's own script (Spatif injects it, with
+ * hosts/spatif.css, at the top of <head>); it only defines window.LOOPEX_HOST, which index.html then uses for every transport.
+ *   socket   same origin, ws(s)://<host>/ws (Spatif's panel socket). Out: {"t":"lx","k":key,"v":value} = set_param(key, value)
+ *            on the engine. In: ignored (Spatif's own messages share the socket).
+ *   feed     GET /loopex/live/live.json, /loopex/live/wNN.bin
+ *   library  GET /loopex/lib?dir=<relative> -> {dirs:[..], files:[{name,size}]}
+ *            POST /loopex/lib?path=<relative> (raw WAV body) -> {ok:true, path:"<relative>"}
+ * Library paths are RELATIVE to Spatif's library root, with no leading slash; the page may hand us "/a/b" and we strip it. */
+(function () {
+  var de = document.documentElement;
+  de.setAttribute('data-host', 'spatif');
+  de.setAttribute('data-theme', 'dark');   /* Spatif is dark only: the page's light scheme never applies */
+
+  var BASE = '/loopex';
+  var ws = null, timer = 0, cb = null, tries = 0;
+  var rel = function (p) { return String(p || '').replace(/^\/+|\/+$/g, ''); };
+  var join = function (a, b) { a = rel(a); return a ? a + '/' + b : b; };
+
+  function connect() {
+    clearTimeout(timer);
+    var sock;
+    try { sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
+    catch (e) { timer = setTimeout(connect, 2000); return; }
+    ws = sock;
+    sock.onopen = function () { tries = 0; if (cb) cb.up(); };
+    sock.onmessage = function () { /* Spatif's own traffic; the page reads the feed over HTTP */ };
+    sock.onerror = function () { try { sock.close(); } catch (e) { /* onclose follows */ } };
+    sock.onclose = function () {
+      if (ws === sock) ws = null;
+      if (cb) cb.down();
+      tries++;
+      timer = setTimeout(connect, Math.min(1000 + tries * 500, 5000));   /* keeps trying for as long as the page is open */
+    };
+  }
+
+  window.LOOPEX_HOST = {
+    name: 'Spatif',
+    transport: true,                       /* no Move beside it: the page shows per-loop record / play / stop / overdub / undo / clear */
+    importDir: 'Loopex/Imports',
+    open: function (callbacks) { cb = callbacks; if (!ws) connect(); else if (ws.readyState === 1) cb.up(); },
+    send: function (key, value) {
+      if (!ws || ws.readyState !== 1) return false;
+      ws.send(JSON.stringify({ t: 'lx', k: String(key), v: String(value) }));
+      return true;
+    },
+    feed: function (file) { return BASE + '/live/' + file; },
+    list: function (dir) {
+      return fetch(BASE + '/lib?dir=' + encodeURIComponent(rel(dir)), { cache: 'no-store', credentials: 'same-origin' }).then(function (r) {
+        if (!r.ok) throw new Error('library ' + r.status);
+        return r.json();
+      }).then(function (d) {
+        var out = [];
+        (d.dirs || []).forEach(function (n) { out.push({ name: n, dir: true, path: join(dir, n) }); });
+        (d.files || []).forEach(function (f) { out.push({ name: f.name, dir: false, size: f.size, path: join(dir, f.name) }); });
+        return out;
+      });
+    },
+    upload: function (dir, name, blob) {
+      return fetch(BASE + '/lib?path=' + encodeURIComponent(join(dir, name)), {
+        method: 'POST', body: blob, headers: { 'Content-Type': 'audio/wav' }, credentials: 'same-origin'
+      }).then(function (r) {
+        if (!r.ok) throw new Error('Spatif refused the upload (' + r.status + ')');
+        return r.json();
+      }).then(function (d) {
+        if (!d || !d.ok) throw new Error('Spatif could not store the sample');
+        return d.path;
+      });
+    }
+  };
+})();

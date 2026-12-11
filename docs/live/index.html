@@ -132,6 +132,21 @@ canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; bac
 .pst:hover { border-color: color-mix(in srgb, var(--pc) 70%, var(--line)); }
 .pst.off { opacity: .45; } .pst.off i { box-shadow: none; }
 .pst.ghost { position: fixed; z-index: 50; pointer-events: none; cursor: grabbing; opacity: .95; background: color-mix(in srgb, var(--pc) 22%, var(--panel2)); border-color: var(--pc); box-shadow: 0 6px 18px var(--shadow, rgba(0,0,0,.5)); }
+/* live meters (only when the host provides sources.levels): glow = RMS, bottom bar = peak dB, tick = peak hold, outline = the record input now */
+.pst.mt { position: relative; }
+.pst.mt i { position: relative; box-shadow: none; }
+.pst.mt i::before, .pst.mt i::after, .srcp.mt i::before, .srcp.mt i::after { content: ''; position: absolute; border-radius: 50%; pointer-events: none; opacity: var(--g, 0); }
+.pst.mt i::before, .srcp.mt i::before { inset: 0; background: #fff; opacity: calc(var(--g, 0) * .6); }
+.pst.mt i::after, .srcp.mt i::after { inset: -1px; box-shadow: 0 0 7px 3px var(--pc); }
+.srcp.mt i { position: relative; }
+.pst.mt.off i { background: transparent; box-shadow: inset 0 0 0 1px var(--pc); }
+.pst.mt.off b { font-style: italic; }
+.pst .mt-t { position: absolute; left: 9px; right: 9px; bottom: 1px; height: 2px; border-radius: 1px; overflow: hidden; background: color-mix(in srgb, var(--ink) 14%, transparent); pointer-events: none; }
+.pst.off .mt-t { display: none; }
+.pst .mt-t s { position: absolute; inset: 0; background: var(--pc); transform-origin: 0 50%; transform: scaleX(var(--p, 0)); will-change: transform; }
+.pst .mt-t em { position: absolute; inset: 0; border-right: 2px solid var(--pc); transform: translateX(calc((var(--h, 0) - 1) * 100%)); opacity: var(--ho, 0); }
+.pst .mt-t em.clip { border-right-color: var(--rec); }
+.pst.cur { outline: 1px solid var(--pc); outline-offset: 1px; }
 .src-note { font-size: 11px; color: var(--warn); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srcp { --pc: var(--faint); display: inline-flex; align-items: center; gap: 4px; flex: none; height: 16px; padding: 0 6px 0 4px; border-radius: 8px; cursor: pointer;
   background: color-mix(in srgb, var(--pc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--pc) 55%, var(--line)); font-size: 10px; line-height: 1; color: var(--ink); max-width: 90px; }
@@ -492,7 +507,9 @@ const SR = 44100, NV = 16, MAX_S = 45, COLS = 512;
  *   sources (optional; only Spatif): { set(loop, id|null) -> bool }, plus open()'s callbacks.srcs(msg) for the host's
  *     {"t":"lx_srcs","avail":[{id,label,color,on}],"loops":[16 ids|null],"note":""}. The page then shows a row of instrument
  *     pastilles in the top strip; dragging one onto a loop card calls set(loop 0-15, id), clicking the small pastille in a
- *     card's header calls set(loop, null). The host decides what is available, the colours, and whether a switch is allowed. */
+ *     card's header calls set(loop, null).
+ *     Optional sources.levels = true plus open()'s callbacks.levels(msg) for {"t":"lx_lv","pk":[],"rms":[],"cur":id|null} (linear, same order as the
+ *     latest avail[]): the pastilles then glow with the RMS, show the peak in dB along their bottom edge and mark `cur`. The host sends its own watch. The host decides what is available, the colours, and whether a switch is allowed. */
 const HOST = window.LOOPEX_HOST || null;
 const LIVE = '/data/UserData/schwung/loopex-live';
 const LIB_ROOT = HOST ? '' : '/data/UserData/UserLibrary';
@@ -1255,7 +1272,7 @@ function setBadge(kind, text) { $('badge').className = 'badge ' + kind; $('badge
 function notice(html, err) { const n = $('notice'); if (!html) { n.hidden = true; return; } n.hidden = false; n.innerHTML = html; n.classList.toggle('err', !!err); }
 
 function openWs() {
-  if (HOST) { HOST.open({ up: () => { wsOpen = true; ping(); }, down: () => { wsOpen = false; }, srcs: SOURCES ? onSources : null }); return; }
+  if (HOST) { HOST.open({ up: () => { wsOpen = true; ping(); }, down: () => { wsOpen = false; }, srcs: SOURCES ? onSources : null, levels: METERS ? onLevels : null }); return; }
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/remote-ui'); }
   catch (e) { setTimeout(openWs, 2000); return; }
   ws.onopen = () => { wsOpen = true; ping(); };
@@ -2176,6 +2193,7 @@ function demoMon() {
 /* ── start ─────────────────────────────────────────────────────────────── */
 /* ── which instrument each loop listens to (drag a pastille onto a loop card) ─────────────────────────────────── */
 const SOURCES = !!(HOST && HOST.sources);
+const METERS = SOURCES && !!HOST.sources.levels;
 const SRC = { avail: [], by: {}, loops: new Array(NV).fill(null), key: '', els: {}, drag: null, pending: null, noteT: 0 };
 function setLoopSrc(loop, id) {
   if (!HOST.sources.set(loop, id)) showSrcNote('Not connected to ' + WHERE + '.');
@@ -2193,7 +2211,7 @@ function onSources(m) {
   if (key !== SRC.key) {   /* the set of instruments changed: rebuild the row (the note span stays last) */
     SRC.key = key; SRC.els = {}; bar.textContent = '';
     m.avail.forEach((a) => {
-      const el = document.createElement('span'); el.className = 'pst'; el.dataset.id = a.id; el.innerHTML = '<i></i><b></b>';
+      const el = document.createElement('span'); el.className = 'pst' + (METERS ? ' mt' : ''); el.dataset.id = a.id; el.innerHTML = '<i></i><b></b>' + (METERS ? '<u class="mt-t"><s></s><em></em></u>' : '');
       el.addEventListener('pointerdown', (ev) => startSrcDrag(ev, a.id));
       bar.append(el); SRC.els[a.id] = el; });
     const nt = document.createElement('span'); nt.className = 'src-note'; nt.hidden = true; bar.append(nt);
@@ -2204,15 +2222,56 @@ function onSources(m) {
     el.querySelector('b').textContent = a.label || a.id;
     el.title = (a.label || a.id) + (a.on ? '' : ' (not playing now)') + ': drag onto a loop to record it'; });
   bar.hidden = !m.avail.length;
+  if (METERS) { MT.ids = m.avail.map((a) => a.id); MT.on = {}; m.avail.forEach((a) => { MT.on[a.id] = !!a.on; }); mtWake(); }
   for (let i = 0; i < NV; i++) {
     const id = Array.isArray(m.loops) ? m.loops[i] : null, c = cards[i], a = id ? SRC.by[id] : null;
     SRC.loops[i] = id || null; if (!c || !c.src) continue;
     c.src.hidden = !id;
-    if (id) { c.src.style.setProperty('--pc', a ? a.color : 'var(--faint)'); c.src.innerHTML = '<i></i><b></b>';
+    if (id) { c.src.style.setProperty('--pc', a ? a.color : 'var(--faint)'); c.src.innerHTML = '<i></i><b></b>'; if (METERS) c.src.classList.add('mt'); MT.cardG[i] = -1;
       c.src.querySelector('b').textContent = a ? (a.label || a.id) : id;
       c.src.title = 'This loop records ' + (a ? (a.label || a.id) : id) + '. Click to clear.'; }
   }
   if (m.note) showSrcNote(m.note);
+}
+/* ── live meters: ballistics in dB (instant attack, ~300 ms release), only transform/opacity/CSS variables are written ── */
+const MT = { ids: [], on: {}, st: {}, cur: null, last: 0, raf: 0, t: 0, cardG: [] };
+const MT_REL = 100;                       /* dB per second: ~300 ms for the last 30 dB */
+const mtDb = (v) => (v > 1e-6 ? 20 * Math.log10(v) : -120);
+function mtSt(id) { return MT.st[id] || (MT.st[id] = { tp: -120, tr: -120, p: -120, r: -120, h: -120, ht: 0, ct: -1e9, w: {} }); }
+function onLevels(m) {
+  if (!m || !Array.isArray(m.pk)) return;
+  const now = performance.now(); MT.last = now;
+  m.pk.forEach((v, i) => { const id = MT.ids[i]; if (id == null) return; const s = mtSt(id);
+    s.tp = mtDb(+v || 0); s.tr = mtDb(Array.isArray(m.rms) ? +m.rms[i] || 0 : 0);
+    if ((+v || 0) >= 0.99) s.ct = now; });
+  const cur = m.cur == null ? null : String(m.cur);
+  if (cur !== MT.cur) { MT.cur = cur; for (const id in SRC.els) SRC.els[id].classList.toggle('cur', id === cur); }
+  mtWake();
+}
+function mtWake() { if (!MT.raf) { MT.t = performance.now(); MT.raf = requestAnimationFrame(mtFrame); } }
+function mtPut(el, w, k, v) { if (w[k] !== v) { w[k] = v; el.style.setProperty(k, v); } }
+function mtFrame(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - MT.t) / 1000)); MT.t = now;
+  if (now - MT.last > 500) for (const id in MT.st) { MT.st[id].tp = -120; MT.st[id].tr = -120; }   /* no feed: fall to rest */
+  let busy = false;
+  const fall = MT_REL * dt;
+  for (const id in MT.st) {
+    const s = MT.st[id], on = MT.on[id] !== false;
+    s.p = on ? Math.max(s.tp, s.p - fall) : -120; s.r = on ? Math.max(s.tr, s.r - fall) : -120;
+    if (s.p >= s.h) { s.h = s.p; s.ht = now; } else if (now - s.ht > 1000) s.h = Math.max(s.p, s.h - fall * 2);
+    const clip = now - s.ct < 2000, el = SRC.els[id];
+    const bar = Math.min(1, Math.max(0, (s.p + 60) / 60)), hold = Math.min(1, Math.max(0, (s.h + 60) / 60));
+    const g = Math.min(1, Math.max(0, (s.r + 54) / 48)), gq = Math.round(g * 100) / 100;
+    if (el) { const w = el._w || (el._w = {});
+      mtPut(el, w, '--g', gq); mtPut(el, w, '--p', (Math.round(bar * 500) / 500).toString());
+      const t = el._tk || (el._tk = el.querySelector('.mt-t em'));
+      if (t) { mtPut(t, w, '--h', (Math.round(hold * 500) / 500).toString()); mtPut(t, w, '--ho', hold > 0.01 ? '1' : '0');
+        if (w.clip !== clip) { w.clip = clip; t.classList.toggle('clip', clip); } } }
+    for (let i = 0; i < NV; i++) if (SRC.loops[i] === id) { const c = cards[i];
+      if (c && c.src && !c.src.hidden && MT.cardG[i] !== gq) { MT.cardG[i] = gq; c.src.style.setProperty('--g', gq); } }
+    if (s.p > -119 || s.r > -119 || s.h > -119 || clip || gq > 0) busy = true;
+  }
+  MT.raf = busy ? requestAnimationFrame(mtFrame) : 0;
 }
 function slotAt(x, y) {
   const el = document.elementFromPoint(x, y), s = el && el.closest ? el.closest('#grid .slot') : null;

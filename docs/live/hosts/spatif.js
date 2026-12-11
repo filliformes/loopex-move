@@ -4,7 +4,8 @@
  *   socket   same origin, ws(s)://<host>/ws (Spatif's panel socket). Out: {"t":"lx","k":key,"v":value} = set_param(key, value)
  *            on the engine. In: Spatif's own messages share the socket and are ignored, except {"t":"lx_srcs",...} (the
  *            instruments a loop can record, which instrument each loop listens to, and a short note when Spatif refuses a switch):
- *            handed to the page. Out: {"t":"lx_src","loop":0-15,"src":"<id>"|null} = this loop now records that instrument.
+ *            handed to the page. {"t":"lx_lv","pk":[],"rms":[],"cur":id|null} (levels, ~30 Hz while watched) goes to callbacks.levels;
+ *            out: {"t":"lx_watch"} about once a second while the page is shown (visible, non-zero size). Out: {"t":"lx_src","loop":0-15,"src":"<id>"|null} = this loop now records that instrument.
  *   feed     GET /loopex/live/live.json, /loopex/live/wNN.bin
  *   library  GET /loopex/lib?dir=<relative> -> {dirs:[..], files:[{name,size}]}
  *            POST /loopex/lib?path=<relative> (raw WAV body) -> {ok:true, path:"<relative>"}
@@ -15,9 +16,16 @@
   de.setAttribute('data-theme', 'dark');   /* Spatif is dark only: the page's light scheme never applies */
 
   var BASE = '/loopex';
-  var ws = null, timer = 0, cb = null, tries = 0, lastSrcs = null;
+  var ws = null, timer = 0, cb = null, tries = 0, lastSrcs = null, watchT = 0;
   var rel = function (p) { return String(p || '').replace(/^\/+|\/+$/g, ''); };
   var join = function (a, b) { a = rel(a); return a ? a + '/' + b : b; };
+
+  /* Ask Spatif for the instrument levels (lx_lv, ~30 Hz) about once a second, only while this page is on screen: the tab is visible
+   * and the frame has a size (a hidden PERFORMANCE tab has none). */
+  function shown() { return document.visibilityState === 'visible' && de.clientWidth > 0 && de.clientHeight > 0; }
+  function watch() {
+    if (ws && ws.readyState === 1 && cb && cb.levels && shown()) { try { ws.send('{"t":"lx_watch"}'); } catch (e) { /* the next tick retries */ } }
+  }
 
   function connect() {
     clearTimeout(timer);
@@ -25,10 +33,13 @@
     try { sock = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws'); }
     catch (e) { timer = setTimeout(connect, 2000); return; }
     ws = sock;
-    sock.onopen = function () { tries = 0; if (cb) cb.up(); };
+    sock.onopen = function () { tries = 0; if (cb) cb.up(); watch(); };
     sock.onmessage = function (ev) {   /* Spatif's own traffic is not ours; the page reads the feed over HTTP */
-      if (typeof ev.data !== 'string' || ev.data.indexOf('"lx_srcs"') < 0) return;
+      if (typeof ev.data !== 'string') return;
+      var lv = ev.data.indexOf('"lx_lv"') >= 0;
+      if (!lv && ev.data.indexOf('"lx_srcs"') < 0) return;
       var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (m && m.t === 'lx_lv') { if (cb && cb.levels) cb.levels(m); return; }
       if (!m || m.t !== 'lx_srcs') return;
       lastSrcs = m; if (cb && cb.srcs) cb.srcs(m);
     };
@@ -47,10 +58,12 @@
     importDir: 'Loopex/Imports',
     open: function (callbacks) {
       cb = callbacks;
+      if (cb.levels && !watchT) { watchT = setInterval(watch, 1000); document.addEventListener('visibilitychange', watch); }
       if (!ws) connect(); else if (ws.readyState === 1) cb.up();
       if (lastSrcs && cb.srcs) cb.srcs(lastSrcs);
     },
-    sources: {   /* per-loop input instrument */
+    sources: {   /* per-loop input instrument; levels: true = the adapter sends lx_watch and hands lx_lv to open()'s callbacks.levels */
+      levels: true,
       set: function (loop, id) {
         if (!ws || ws.readyState !== 1) return false;
         ws.send(JSON.stringify({ t: 'lx_src', loop: loop | 0, src: id == null ? null : String(id) }));

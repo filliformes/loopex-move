@@ -2865,8 +2865,11 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     s->masterEQ=1; s->masterGlue=0.0f;   /* 1 = MEQ_962 (enum declared later); asserted below */ s->tapeLimit=0.0f; master_eq_update(s); s->inSource=0; s->inChan=0; s->inSrcLive=1; s->tdCache=-1.0f; s->tdG=1.0; s->tdMk=1.0; s->loopFilterMode=0;
     s->laShm=NULL; s->laFd=-1; s->laRead=0; s->laSlotCur=-1;
 #ifdef LOOPEX_HOSTED
-    /* hosted: no Link Audio (M1-4 absent -> they fall back to Line); the S1-4 rings are private memory the host fills
-     * once per block through loopex_hosted_feed_stems(), same ring layout and same private-cursor read as the shm. */
+    /* hosted: the S1-4 and M1-4 rings are private memory the host fills once per block through
+     * loopex_hosted_feed_stems() (a stem the host does not give falls back to Line), same ring layout and same
+     * private-cursor read as the shm. */
+    s->laShm=(la_in_shm_t*)calloc(1,sizeof(la_in_shm_t));
+    if(s->laShm){ s->laShm->magic=LA_IN_MAGIC; s->laShm->version=1; }
     s->bpaShm=NULL; s->bpaFd=-1; s->bpaRead=0; s->bpaSlotCur=-1;
     s->bpaShm=(bpa_shm_t*)calloc(1,sizeof(bpa_shm_t));
     if(s->bpaShm){ s->bpaShm->magic=BPA_MAGIC; s->bpaShm->version=1; }
@@ -2924,10 +2927,10 @@ static void destroy_instance(void *inst){loopex_t *s=(loopex_t*)inst;if(!s)retur
     for(int w=0;w<2;w++) if(s->psThActive[w]){ sem_post(&s->psSem[w]); pthread_join(s->psTh[w],NULL); s->psThActive[w]=0; sem_destroy(&s->psSem[w]); }   /* join BEFORE ps_destroy */
     { size_t nb=(size_t)LOOP_SAMPLES*sizeof(int16_t); for(int i=0;i<NUM_VOICES;i++){ munmap(s->voice[i].bufferL,nb); munmap(s->voice[i].bufferR,nb); ps_destroy(s->voice[i].ps); } }
     for(int i=0;i<4;i++){free(s->drL[i]);free(s->drR[i]);}
-    if(s->laShm)munmap(s->laShm,sizeof(la_in_shm_t)); if(s->laFd>=0)close(s->laFd);
 #ifdef LOOPEX_HOSTED
-    free(s->bpaShm);
+    free(s->laShm); free(s->bpaShm);
 #else
+    if(s->laShm)munmap(s->laShm,sizeof(la_in_shm_t)); if(s->laFd>=0)close(s->laFd);
     if(s->bpaShm)munmap(s->bpaShm,sizeof(bpa_shm_t)); if(s->bpaFd>=0)close(s->bpaFd);
 #endif
     if(s->busA)pfx_destroy(s->busA); if(s->busB)pfx_destroy(s->busB); if(s->punchFx)pfx_destroy(s->punchFx);
@@ -4762,12 +4765,12 @@ static plugin_api_v2_t api = {
 
 plugin_api_v2_t *move_plugin_init_v2(const host_api_v1_t *host) { g_host = host; return &api; }
 #ifdef LOOPEX_HOSTED
-/* Audio thread, once per block, BEFORE render_block with the same frame count: put the host's stems into the S1-4 rings.
- * stem[i] = interleaved int16 L/R (frames*2), or NULL = that stem is not there (the slot is marked inactive and an InSrc
- * pointing at it falls back to Line). Same SPSC layout the Move's shm publisher writes; render_block reads it with its
- * own cursor, exactly as on the Move. */
-void loopex_hosted_feed_stems(void *inst, const int16_t *const stem[4], int frames){
-    loopex_t *s=(loopex_t*)inst; if(!s||!s->bpaShm) return;
+/* Audio thread, once per block, BEFORE render_block with the same frame count: put the host's stems into the rings.
+ * stem[0..3] = InSrc S1-4 (the bpa rings), stem[4..7] = M1-4 (the la_in rings); each = interleaved int16 L/R (frames*2),
+ * or NULL = that stem is not there (the slot is marked inactive and an InSrc pointing at it falls back to Line).
+ * Same SPSC layout the Move's shm publishers write; render_block reads it with its own cursor, exactly as on the Move. */
+void loopex_hosted_feed_stems(void *inst, const int16_t *const stem[8], int frames){
+    loopex_t *s=(loopex_t*)inst; if(!s||!s->bpaShm||!s->laShm) return;
     if(frames>128)frames=128; if(frames<0)frames=0;
     for(int i=0;i<4;i++){ bpa_slot_t *PS=&s->bpaShm->slots[i];
         if(!stem[i]){ PS->active=0; continue; }
@@ -4775,6 +4778,12 @@ void loopex_hosted_feed_stems(void *inst, const int16_t *const stem[4], int fram
         for(int k=0;k<frames*2;k++) PS->ring[(wp+(uint32_t)k)&BPA_RING_MASK]=stem[i][k];
         __atomic_store_n(&PS->write_pos,wp+(uint32_t)(frames*2),__ATOMIC_RELEASE);
         PS->active=1; }
+    for(int i=0;i<4;i++){ la_in_slot_t *LS=&s->laShm->slots[i];
+        if(!stem[4+i]){ LS->active=0; continue; }
+        uint32_t wp=LS->write_pos;
+        for(int k=0;k<frames*2;k++) LS->ring[(wp+(uint32_t)k)&LA_IN_RING_MASK]=stem[4+i][k];
+        __atomic_store_n(&LS->write_pos,wp+(uint32_t)(frames*2),__ATOMIC_RELEASE);
+        LS->active=1; }
 }
 /* Tests only (lx_stress clock): the engine's beat grid, read on the thread that renders. */
 double loopex_hosted_beat(void *inst){ return inst?((loopex_t*)inst)->beatPos:0.0; }

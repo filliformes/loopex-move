@@ -33,14 +33,14 @@ void lx_hosted_destroy(lx_hosted *h);
 
 /* Audio thread only, frames <= 128 (more is cut to 128), always at 44100 Hz.
  *   line[2]       the line input L/R (what the Move's jack gives; InSrc "Line"); NULL = silence
- *   stems[4][2]   InSrc S1 = Res, S2 = Essaim, S3 = Phasma, S4 = the mix of the three: the wrapper builds S4 itself as the
- *                 plain sum of the stems that are present (it ignores stems[3]); a NULL stems[i] (or stems[i][0]) = "not there"
- *                 and the engine falls back to Line, as it does on the Move for a missing stem. M1-4 are never there.
- *   mix[2]        the host's mix bus (InSrc "Master"); NULL = silence
+ *   stems[8][2]   the host's per-instrument stems: 0..3 = InSrc S1..S4, 4..7 = M1..M4 (the host decides what each one is;
+ *                 the wrapper adds nothing up). A NULL stems[i] (or stems[i][0]) = "not there" and the engine falls back to
+ *                 Line while that InSrc is chosen, as it does on the Move for a missing stem. stems[i][1] NULL = right silent.
+ *   mix[2]        the host's master = the mix of all instruments (InSrc "Master"); NULL = silence
  *   bpm, beat_at_block_start (in beats), running   -> the MIDI clock the engine expects (0xFA on running 0->1,
  *                 0xFC on 1->0, one 0xF8 per 1/24 beat, a Song Position 0xF2 after a start away from beat 0 or a jump)
  *   out_l/out_r   frames samples each, overwritten. */
-void lx_hosted_render(lx_hosted *h, const float *const line[2], const float *const stems[4][2], const float *const mix[2],
+void lx_hosted_render(lx_hosted *h, const float *const line[2], const float *const stems[8][2], const float *const mix[2],
                       double bpm, double beat_at_block_start, int running, float *out_l, float *out_r, int frames);
 
 /* Any non-audio thread. get_param: returns the string length, or -1 for an unknown key (like the Move). */

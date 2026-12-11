@@ -49,8 +49,9 @@ To set a knob of loop N without changing the selection: `webSet` = `"N:v_key:val
 
 ## Input and sync
 
-* Record source: `inSource` = `Line|Master|S1|S2|S3|S4|M1|M2|M3|M4|Self`. Hosted: S1 Res, S2 Essaim, S3 Phasma, S4 their sum,
-  Line = the host's line input, Master = the host mix, M1-4 are never there (fall back to Line). `inputGain 0..1`, `inChan Stereo|Left|Right|Sum`.
+* Record source: `inSource` = `Line|Master|S1|S2|S3|S4|M1|M2|M3|M4|Self`. Hosted: S1-S4 and M1-M4 are the host's 8 stems
+  (the host decides which instrument each is; a missing stem falls back to Line, `inSrcLive` = 0), Line = the host's line input,
+  Master = the host master (the mix of all instruments). `inputGain 0..1`, `inChan Stereo|Left|Right|Sum`.
 * `syncMode` `ASYNC|SYNC` (SYNC records / starts on the host's beats and rounds to bars).
 
 ## Not transport, but the page will want them

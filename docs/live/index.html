@@ -124,6 +124,23 @@ canvas.wave { width: 100%; height: 74px; display: block; border-radius: 6px; bac
 .slot .msg { position: absolute; inset: 34px 10px auto; text-align: center; font-size: 12px; color: var(--ink);
   background: color-mix(in srgb, var(--panel) 85%, transparent); padding: 6px; border-radius: 6px; pointer-events: none; }
 .slot .msg.err { color: var(--rec); }
+/* per-loop input instrument (only a host that provides `sources`: Spatif) */
+.srcbar { display: flex; align-items: center; gap: 5px; min-width: 0; flex-wrap: wrap; }
+.pst { --pc: var(--faint); display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px 0 7px; border-radius: 11px; background: var(--panel);
+  border: 1px solid var(--line); font-size: 11px; line-height: 1; color: var(--ink); white-space: nowrap; cursor: grab; user-select: none; -webkit-user-select: none; touch-action: none; }
+.pst i { width: 9px; height: 9px; border-radius: 50%; background: var(--pc); flex: none; box-shadow: 0 0 6px color-mix(in srgb, var(--pc) 60%, transparent); }
+.pst:hover { border-color: color-mix(in srgb, var(--pc) 70%, var(--line)); }
+.pst.off { opacity: .45; } .pst.off i { box-shadow: none; }
+.pst.ghost { position: fixed; z-index: 50; pointer-events: none; cursor: grabbing; opacity: .95; background: color-mix(in srgb, var(--pc) 22%, var(--panel2)); border-color: var(--pc); box-shadow: 0 6px 18px var(--shadow, rgba(0,0,0,.5)); }
+.src-note { font-size: 11px; color: var(--warn); max-width: 340px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srcp { --pc: var(--faint); display: inline-flex; align-items: center; gap: 4px; flex: none; height: 16px; padding: 0 6px 0 4px; border-radius: 8px; cursor: pointer;
+  background: color-mix(in srgb, var(--pc) 14%, transparent); border: 1px solid color-mix(in srgb, var(--pc) 55%, var(--line)); font-size: 10px; line-height: 1; color: var(--ink); max-width: 90px; }
+.srcp[hidden] { display: none; }
+.srcp i { width: 7px; height: 7px; border-radius: 50%; background: var(--pc); flex: none; }
+.srcp b { font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.srcp:hover { border-color: var(--rec); }
+@container (max-width: 250px) { .srcp b { display: none; } .srcp { padding: 0 4px; } }
+.slot.src-over { border-color: var(--sc); background: color-mix(in srgb, var(--sc) 12%, var(--panel)); box-shadow: 0 0 0 1px var(--sc); }
 
 .sec-h { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; font-size: 12px; color: var(--dim); font-family: var(--mono); letter-spacing: .08em; text-transform: uppercase; }
 .sec-h b { color: var(--ink); letter-spacing: .08em; }
@@ -389,6 +406,7 @@ body.dragging #seqbar { border-color: var(--accent); }
   <div class="badge" id="badge"><i></i><span id="badgeText">…</span></div>
   <div class="transport" id="transport" hidden><span>Tempo <b id="bpm">–</b></span><span id="modeWrap">Mode <b id="mode">–</b></span><span id="barWrap" hidden>Bar <b id="bar">–</b></span></div>
   <div class="chips" id="chips" hidden></div>
+  <div class="srcbar" id="srcbar" hidden></div>
   <div class="grow"></div>
   <span class="h-hint">Drop audio on a loop, or <b>Load</b>: any format, up to 45 s · <a href="../">manual</a></span>
   <a id="toMove" href="#" hidden>Open on your Move ↗</a>
@@ -470,7 +488,11 @@ const SR = 44100, NV = 16, MAX_S = 45, COLS = 512;
  *   open({up, down})   connect and keep reconnecting; call up() / down() as the link comes and goes
  *   send(key, value)   a set_param on the engine; true if it was sent
  *   feed(file)         URL of live.json / wNN.bin       list(dir) -> [{name, dir, path}]   (paths are relative to the library)
- *   upload(dir, name, blob) -> the library path to give webLoad                              importDir: where uploads go */
+ *   upload(dir, name, blob) -> the library path to give webLoad                              importDir: where uploads go
+ *   sources (optional; only Spatif): { set(loop, id|null) -> bool }, plus open()'s callbacks.srcs(msg) for the host's
+ *     {"t":"lx_srcs","avail":[{id,label,color,on}],"loops":[16 ids|null],"note":""}. The page then shows a row of instrument
+ *     pastilles in the top strip; dragging one onto a loop card calls set(loop 0-15, id), clicking the small pastille in a
+ *     card's header calls set(loop, null). The host decides what is available, the colours, and whether a switch is allowed. */
 const HOST = window.LOOPEX_HOST || null;
 const LIVE = '/data/UserData/schwung/loopex-live';
 const LIB_ROOT = HOST ? '' : '/data/UserData/UserLibrary';
@@ -772,7 +794,7 @@ function buildCards() {
     const el = document.createElement('section');
     el.className = 'slot';
     el.innerHTML = `
-      <div class="top"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="led"></span>
+      <div class="top"><span class="num">${String(i + 1).padStart(2, '0')}</span><span class="led"></span>${SOURCES ? '<span class="srcp" role="button" hidden></span>' : ''}
         <span class="name empty">Empty</span><span class="tag mute" hidden>M</span><span class="tag wear" hidden></span><span class="tag st" hidden></span>
         <button class="ic dflt" title="Back to default: every knob of this loop (the audio stays)"><svg viewBox="0 0 16 16"><path d="M3.2 6.2A5 5 0 1 1 3 9.6"/><path d="M2.6 2.8v3.6h3.6"/></svg></button>
         <button class="ic clr" title="Clear this loop (Undo on the Move brings it back)"><svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg></button></div>
@@ -791,6 +813,7 @@ function buildCards() {
       bDef: el.querySelector('button.dflt'), bClr: el.querySelector('button.clr'),
       prog: el.querySelector('.prog'), msg: el.querySelector('.msg'),
     };
+    if (SOURCES) { c.src = el.querySelector('.srcp'); c.src.addEventListener('click', (ev) => { ev.stopPropagation(); setLoopSrc(i, null); }); }
     if (TRANSPORT) {   /* per-loop transport, for a host with no Move beside it: the same cmd strings the pads send */
       const q = (k) => el.querySelector('.tp .t-' + k);
       c.tp = { rec: q('rec'), play: q('play'), stop: q('stop'), dub: q('dub'), undo: q('undo'), clr: q('clr') };
@@ -1232,7 +1255,7 @@ function setBadge(kind, text) { $('badge').className = 'badge ' + kind; $('badge
 function notice(html, err) { const n = $('notice'); if (!html) { n.hidden = true; return; } n.hidden = false; n.innerHTML = html; n.classList.toggle('err', !!err); }
 
 function openWs() {
-  if (HOST) { HOST.open({ up: () => { wsOpen = true; ping(); }, down: () => { wsOpen = false; } }); return; }
+  if (HOST) { HOST.open({ up: () => { wsOpen = true; ping(); }, down: () => { wsOpen = false; }, srcs: SOURCES ? onSources : null }); return; }
   try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/ws/remote-ui'); }
   catch (e) { setTimeout(openWs, 2000); return; }
   ws.onopen = () => { wsOpen = true; ping(); };
@@ -2151,6 +2174,77 @@ function demoMon() {
 }
 
 /* ── start ─────────────────────────────────────────────────────────────── */
+/* ── which instrument each loop listens to (drag a pastille onto a loop card) ─────────────────────────────────── */
+const SOURCES = !!(HOST && HOST.sources);
+const SRC = { avail: [], by: {}, loops: new Array(NV).fill(null), key: '', els: {}, drag: null, pending: null, noteT: 0 };
+function setLoopSrc(loop, id) {
+  if (!HOST.sources.set(loop, id)) showSrcNote('Not connected to ' + WHERE + '.');
+}
+function showSrcNote(text) {
+  const n = $('srcbar').querySelector('.src-note'); if (!n) return;
+  clearTimeout(SRC.noteT); n.textContent = text || ''; n.hidden = !text;
+  if (text) SRC.noteT = setTimeout(() => { n.hidden = true; n.textContent = ''; }, 4500);
+}
+function onSources(m) {
+  if (!m || !Array.isArray(m.avail)) return;
+  if (SRC.drag) { SRC.pending = m; return; }   /* never rebuild the pastilles under a drag in progress */
+  const bar = $('srcbar');
+  const key = m.avail.map((a) => a.id).join('|');
+  if (key !== SRC.key) {   /* the set of instruments changed: rebuild the row (the note span stays last) */
+    SRC.key = key; SRC.els = {}; bar.textContent = '';
+    m.avail.forEach((a) => {
+      const el = document.createElement('span'); el.className = 'pst'; el.dataset.id = a.id; el.innerHTML = '<i></i><b></b>';
+      el.addEventListener('pointerdown', (ev) => startSrcDrag(ev, a.id));
+      bar.append(el); SRC.els[a.id] = el; });
+    const nt = document.createElement('span'); nt.className = 'src-note'; nt.hidden = true; bar.append(nt);
+  }
+  SRC.avail = m.avail; SRC.by = {};
+  m.avail.forEach((a) => { SRC.by[a.id] = a;
+    const el = SRC.els[a.id]; el.style.setProperty('--pc', a.color || 'var(--faint)'); el.classList.toggle('off', !a.on);
+    el.querySelector('b').textContent = a.label || a.id;
+    el.title = (a.label || a.id) + (a.on ? '' : ' (not playing now)') + ': drag onto a loop to record it'; });
+  bar.hidden = !m.avail.length;
+  for (let i = 0; i < NV; i++) {
+    const id = Array.isArray(m.loops) ? m.loops[i] : null, c = cards[i], a = id ? SRC.by[id] : null;
+    SRC.loops[i] = id || null; if (!c || !c.src) continue;
+    c.src.hidden = !id;
+    if (id) { c.src.style.setProperty('--pc', a ? a.color : 'var(--faint)'); c.src.innerHTML = '<i></i><b></b>';
+      c.src.querySelector('b').textContent = a ? (a.label || a.id) : id;
+      c.src.title = 'This loop records ' + (a ? (a.label || a.id) : id) + '. Click to clear.'; }
+  }
+  if (m.note) showSrcNote(m.note);
+}
+function slotAt(x, y) {
+  const el = document.elementFromPoint(x, y), s = el && el.closest ? el.closest('#grid .slot') : null;
+  return s ? cards.findIndex((c) => c.el === s) : -1;
+}
+function startSrcDrag(ev, id) {
+  if (ev.button > 0 || SRC.drag || !SRC.by[id]) return;
+  ev.preventDefault();
+  const a = SRC.by[id], d = SRC.drag = { id, x0: ev.clientX, y0: ev.clientY, pid: ev.pointerId, ghost: null, over: -1 };
+  const move = (e) => {
+    if (e.pointerId !== d.pid) return;
+    if (!d.ghost) { if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 4) return;
+      const g = document.createElement('span'); g.className = 'pst ghost'; g.style.setProperty('--pc', a.color || 'var(--faint)');
+      g.innerHTML = '<i></i><b></b>'; g.querySelector('b').textContent = a.label || a.id; document.body.append(g); d.ghost = g;
+      document.body.style.cursor = 'grabbing'; }
+    d.ghost.style.left = (e.clientX + 8) + 'px'; d.ghost.style.top = (e.clientY - 11) + 'px';
+    const k = slotAt(e.clientX, e.clientY);
+    if (k !== d.over) { if (d.over >= 0) cards[d.over].el.classList.remove('src-over');
+      d.over = k; if (k >= 0) { cards[k].el.style.setProperty('--sc', a.color || 'var(--accent)'); cards[k].el.classList.add('src-over'); } }
+  };
+  const end = (e, drop) => {
+    if (e && e.pointerId !== d.pid) return;
+    removeEventListener('pointermove', move); removeEventListener('pointerup', up); removeEventListener('pointercancel', cancel); removeEventListener('keydown', key);
+    if (d.ghost) d.ghost.remove(); if (d.over >= 0) cards[d.over].el.classList.remove('src-over');
+    document.body.style.cursor = ''; SRC.drag = null;
+    if (drop && d.ghost && d.over >= 0) setLoopSrc(d.over, id);   /* a drop anywhere else (the pastille row included) does nothing */
+    if (SRC.pending) { const m = SRC.pending; SRC.pending = null; onSources(m); }
+  };
+  const up = (e) => end(e, true), cancel = (e) => end(e, false), key = (e) => { if (e.key === 'Escape') end(null, false); };
+  addEventListener('pointermove', move); addEventListener('pointerup', up); addEventListener('pointercancel', cancel); addEventListener('keydown', key);
+}
+
 buildFx(); buildCards(); buildInspector(); wireFxInspector(); readColors(); buildChips(); buildSeqbar(); paintSeq();
 if (!ON_MOVE) FX.forEach((f, e) => { f.k = FX_DEF[e].slice(); f.l = FX_LFO_DEF.slice(); });
 paintFx();

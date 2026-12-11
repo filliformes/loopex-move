@@ -153,3 +153,12 @@ html[data-host="spatif"] .row.file .ic { color: var(--accent); }
 html[data-host="spatif"] .tp button { border-radius: 2px; padding: 0; }
 html[data-host="spatif"] .tp button.on { background: var(--c-panel3); }
 html[data-host="spatif"] .tp .t-clr.armed { color: #000; }
+
+/* the per-loop input instrument: the pastille row (top strip), the pastille in a loop card's header, the drop highlight */
+html[data-host="spatif"] .pst { height: 22px; border-radius: 11px; background: var(--c-input); border-color: var(--c-border); box-shadow: var(--input-inset); font: 10.5px var(--mono); color: var(--c-text); }
+html[data-host="spatif"] .pst:hover { border-color: color-mix(in srgb, var(--pc) 70%, var(--c-border)); }
+html[data-host="spatif"] .pst.ghost { background: color-mix(in srgb, var(--pc) 22%, var(--c-panel2)); border-color: var(--pc); }
+html[data-host="spatif"] .src-note { font: 10.5px var(--mono); color: var(--c-free); }
+html[data-host="spatif"] .srcp { font: 10px var(--mono); height: 16px; background: color-mix(in srgb, var(--pc) 14%, transparent); border-color: color-mix(in srgb, var(--pc) 55%, var(--c-border)); }
+html[data-host="spatif"] .srcp:hover { border-color: var(--c-danger); }
+html[data-host="spatif"] .slot.src-over { border-color: var(--sc); background: color-mix(in srgb, var(--sc) 12%, var(--c-panel)); box-shadow: 0 0 0 1px var(--sc); }

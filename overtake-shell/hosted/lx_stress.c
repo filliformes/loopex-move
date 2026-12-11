@@ -115,8 +115,9 @@ TH_FN(render_thread) {
     while (!atomic_load(&c->stop)) {
         fill_input(inL, inR, blk, (blk / 700) % 3 != 2);
         const float *line[2] = { inL, inR };
-        const float *stems[4][2] = { { inL, inR }, { inR, inL }, { NULL, NULL }, { NULL, NULL } };
+        const float *stems[8][2] = { { inL, inR }, { inR, inL }, { NULL, NULL }, { inL, inR }, { NULL, NULL }, { inL, inR }, { inR, inL }, { NULL, NULL } };
         if (blk % 5000 == 2500) stems[2][0] = inL, stems[2][1] = NULL;          /* a stem that comes and goes, mono */
+        if (blk % 4000 == 1000) stems[5][0] = NULL;                              /* an M stem that comes and goes */
         double bpm = 90.0 + 40.0 * ((blk / 3000) % 3);
         int running = (blk % 20000) < 18000;
         if (blk % 7000 == 6999) beat += 37.25;                                   /* a locate */
@@ -261,7 +262,7 @@ static cpu_res run_paced(lx_hosted *h, double seconds, int loud_from, int loud_t
         while (now_s() < due) msleep(1);
         int loud = b >= loud_from && b < loud_to;
         fill_input(inL, inR, b, loud);
-        const float *line[2] = { inL, inR }; const float *stems[4][2] = { { inL, inR }, { inR, inL }, { inL, inL }, { NULL, NULL } };
+        const float *line[2] = { inL, inR }; const float *stems[8][2] = { { inL, inR }, { inR, inL }, { inL, inL }, { inL, inR }, { inL, inR }, { inR, inL }, { inL, inL }, { inR, inR } };
         double wa = now_s(); unsigned long long a = cyc_now();
         lx_hosted_render(h, line, stems, line, bpm, beat, 1, oL, oR, B);
         t[b] = (double)(cyc_now() - a) * sc; w[b] = now_s() - wa;

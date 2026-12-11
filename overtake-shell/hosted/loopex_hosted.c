@@ -47,7 +47,7 @@ struct lx_hosted {
     void *inst;
     host_api_v1_t host;
     uint8_t mem[4096];                 /* the mailbox: mix at MOVE_AUDIO_OUT_OFFSET, line at MOVE_AUDIO_IN_OFFSET */
-    int16_t stem[4][LX_BLOCK * 2];     /* S1..S4 as interleaved int16 */
+    int16_t stem[8][LX_BLOCK * 2];     /* S1..S4, M1..M4 as interleaved int16 */
     int16_t out[LX_BLOCK * 2];
     int prev_running, have_expect, started;
     double expect_beat;                /* where the host's beat should be at the start of the next block */
@@ -244,7 +244,7 @@ static void lx_song_position(lx_hosted *h, double beat) {   /* 0xF2: position in
     h->ticks_sent = (long long)spp * 6;
 }
 
-void lx_hosted_render(lx_hosted *h, const float *const line[2], const float *const stems[4][2], const float *const mix[2],
+void lx_hosted_render(lx_hosted *h, const float *const line[2], const float *const stems[8][2], const float *const mix[2],
                       double bpm, double beat, int running, float *out_l, float *out_r, int frames) {
     if (frames > LX_BLOCK) frames = LX_BLOCK;
     if (frames <= 0) return;
@@ -257,16 +257,10 @@ void lx_hosted_render(lx_hosted *h, const float *const line[2], const float *con
     /* mailbox: Line and Master */
     lx_pack((int16_t *)(h->mem + MOVE_AUDIO_IN_OFFSET), line ? line[0] : NULL, line ? line[1] : NULL, frames);
     lx_pack((int16_t *)(h->mem + MOVE_AUDIO_OUT_OFFSET), mix ? mix[0] : NULL, mix ? mix[1] : NULL, frames);
-    /* stems: S1-S3 = Res, Essaim, Phasma; S4 = their sum */
-    const int16_t *sp[4] = { NULL, NULL, NULL, NULL }; int any = 0;
-    for (int i = 0; i < 3; i++)
-        if (stems && stems[i][0]) { lx_pack(h->stem[i], stems[i][0], stems[i][1], frames); sp[i] = h->stem[i]; any = 1; }
-    if (any) {
-        for (int k = 0; k < frames * 2; k++) {
-            int v = 0; for (int i = 0; i < 3; i++) if (sp[i]) v += sp[i][k];
-            h->stem[3][k] = (int16_t)(v > 32767 ? 32767 : (v < -32768 ? -32768 : v)); }
-        sp[3] = h->stem[3];
-    }
+    /* stems: 0..3 = InSrc S1-S4, 4..7 = M1-M4 (all given by the host; NULL = not there) */
+    const int16_t *sp[8] = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+    for (int i = 0; i < 8; i++)
+        if (stems && stems[i][0]) { lx_pack(h->stem[i], stems[i][0], stems[i][1], frames); sp[i] = h->stem[i]; }
     loopex_hosted_feed_stems(h->inst, sp, frames);
 
     /* transport -> MIDI clock */

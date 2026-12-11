@@ -2,7 +2,9 @@
 /* Loopex Live hosted by Spatif (the PERFORMANCE tab). Loaded BEFORE the page's own script (Spatif injects it, with
  * hosts/spatif.css, at the top of <head>); it only defines window.LOOPEX_HOST, which index.html then uses for every transport.
  *   socket   same origin, ws(s)://<host>/ws (Spatif's panel socket). Out: {"t":"lx","k":key,"v":value} = set_param(key, value)
- *            on the engine. In: ignored (Spatif's own messages share the socket).
+ *            on the engine. In: Spatif's own messages share the socket and are ignored, except {"t":"lx_srcs",...} (the
+ *            instruments a loop can record, which instrument each loop listens to, and a short note when Spatif refuses a switch):
+ *            handed to the page. Out: {"t":"lx_src","loop":0-15,"src":"<id>"|null} = this loop now records that instrument.
  *   feed     GET /loopex/live/live.json, /loopex/live/wNN.bin
  *   library  GET /loopex/lib?dir=<relative> -> {dirs:[..], files:[{name,size}]}
  *            POST /loopex/lib?path=<relative> (raw WAV body) -> {ok:true, path:"<relative>"}
@@ -13,7 +15,7 @@
   de.setAttribute('data-theme', 'dark');   /* Spatif is dark only: the page's light scheme never applies */
 
   var BASE = '/loopex';
-  var ws = null, timer = 0, cb = null, tries = 0;
+  var ws = null, timer = 0, cb = null, tries = 0, lastSrcs = null;
   var rel = function (p) { return String(p || '').replace(/^\/+|\/+$/g, ''); };
   var join = function (a, b) { a = rel(a); return a ? a + '/' + b : b; };
 
@@ -24,7 +26,12 @@
     catch (e) { timer = setTimeout(connect, 2000); return; }
     ws = sock;
     sock.onopen = function () { tries = 0; if (cb) cb.up(); };
-    sock.onmessage = function () { /* Spatif's own traffic; the page reads the feed over HTTP */ };
+    sock.onmessage = function (ev) {   /* Spatif's own traffic is not ours; the page reads the feed over HTTP */
+      if (typeof ev.data !== 'string' || ev.data.indexOf('"lx_srcs"') < 0) return;
+      var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+      if (!m || m.t !== 'lx_srcs') return;
+      lastSrcs = m; if (cb && cb.srcs) cb.srcs(m);
+    };
     sock.onerror = function () { try { sock.close(); } catch (e) { /* onclose follows */ } };
     sock.onclose = function () {
       if (ws === sock) ws = null;
@@ -38,7 +45,18 @@
     name: 'Spatif',
     transport: true,                       /* no Move beside it: the page shows per-loop record / play / stop / overdub / undo / clear */
     importDir: 'Loopex/Imports',
-    open: function (callbacks) { cb = callbacks; if (!ws) connect(); else if (ws.readyState === 1) cb.up(); },
+    open: function (callbacks) {
+      cb = callbacks;
+      if (!ws) connect(); else if (ws.readyState === 1) cb.up();
+      if (lastSrcs && cb.srcs) cb.srcs(lastSrcs);
+    },
+    sources: {   /* per-loop input instrument */
+      set: function (loop, id) {
+        if (!ws || ws.readyState !== 1) return false;
+        ws.send(JSON.stringify({ t: 'lx_src', loop: loop | 0, src: id == null ? null : String(id) }));
+        return true;
+      }
+    },
     send: function (key, value) {
       if (!ws || ws.readyState !== 1) return false;
       ws.send(JSON.stringify({ t: 'lx', k: String(key), v: String(value) }));

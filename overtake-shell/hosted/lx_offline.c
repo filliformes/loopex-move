@@ -46,6 +46,54 @@ static void wav_write(const char *path, const float *l, const float *r, int n) {
 }
 static void gp(lx_hosted *h, const char *k, char *buf, int len) { buf[0] = 0; if (lx_hosted_get_param(h, k, buf, len) < 0) snprintf(buf, (size_t)len, "?"); }
 
+
+/* ---- the 8 host stems: each InSrc must record exactly the stem it names ---------------------------------------------
+ * Stem i carries its own sine (300 + 170*i Hz). With InSrc = <name> a loop records for 1 s, then the stems go silent and
+ * the loop's playback is measured with a Goertzel filter on all 8 frequencies: the stem's own must dominate. */
+static double goertzel(const float *x, int n, double f) {
+    double w = 2.0 * 3.14159265358979 * f / SR, c = 2.0 * cos(w), s0, s1 = 0, s2 = 0;
+    for (int i = 0; i < n; i++) { s0 = x[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+    return sqrt(s1 * s1 + s2 * s2 - c * s1 * s2) * 2.0 / n; }
+static void run_blocks(lx_hosted *h, int nblocks, int stem_on, long *pos, double *beat, float *cap, int *caplen) {
+    float sig[8][B], z[B], oL[B], oR[B];
+    for (int b = 0; b < nblocks; b++) {
+        const float *st[8][2]; memset(z, 0, sizeof z);
+        for (int i = 0; i < 8; i++) {
+            for (int k = 0; k < B; k++) sig[i][k] = stem_on ? (float)(0.3 * sin(2.0 * 3.14159265358979 * (300.0 + 170.0 * i) * (double)(*pos + k) / SR)) : 0.0f;
+            st[i][0] = sig[i]; st[i][1] = sig[i]; }
+        lx_hosted_render(h, NULL, st, NULL, 120.0, *beat, 1, oL, oR, B);
+        if (cap) for (int k = 0; k < B; k++) cap[(*caplen)++] = oL[k];
+        *pos += B; *beat += 120.0 / 60.0 * B / SR; }
+}
+static void check_stems(lx_hosted *h, long *pos, double *beat) {
+    static const char *names[8] = { "S1", "S2", "S3", "S4", "M1", "M2", "M3", "M4" };
+    float *cap = (float *)calloc(2 * SR, sizeof(float)); char buf[64], cm[32];
+    lx_hosted_set_param(h, "cmd", "clear:0"); run_blocks(h, 20, 0, pos, beat, NULL, NULL);
+    for (int w = 0; w < 8; w++) {
+        int loop = 8 + w;
+        lx_hosted_set_param(h, "inSource", names[w]); lx_hosted_set_param(h, "inputGain", "1.0");
+        snprintf(cm, sizeof cm, "sel:%d", loop); lx_hosted_set_param(h, "cmd", cm);
+        snprintf(cm, sizeof cm, "tap:%d", loop); lx_hosted_set_param(h, "cmd", cm);
+        run_blocks(h, 10, 1, pos, beat, NULL, NULL);
+        run_blocks(h, 344, 1, pos, beat, NULL, NULL);                         /* ~1 s of the stems */
+        lx_hosted_set_param(h, "cmd", cm); run_blocks(h, 10, 0, pos, beat, NULL, NULL);   /* Rec -> Play */
+        int caplen = 0; run_blocks(h, 344, 0, pos, beat, cap, &caplen);       /* stems silent: only the loop can sound */
+        double e[8], tot = 0; for (int i = 0; i < 8; i++) { e[i] = goertzel(cap + 2000, caplen - 2000, 300.0 + 170.0 * i); tot += e[i]; }
+        double mine = e[w], others = 0; for (int i = 0; i < 8; i++) if (i != w && e[i] > others) others = e[i];
+        gp(h, "inSrcLive", buf, sizeof buf);
+        CHECK(mine > 0.02 && mine > 8.0 * others, "InSrc %s recorded its own stem (own %.4f, strongest other %.4f, inSrcLive %s)", names[w], mine, others, buf);
+        snprintf(cm, sizeof cm, "clear:%d", loop); lx_hosted_set_param(h, "cmd", cm); run_blocks(h, 20, 0, pos, beat, NULL, NULL);
+    }
+    /* a missing M stem falls back to Line (here silent) and says so */
+    lx_hosted_set_param(h, "inSource", "M3");
+    { float z[B], oL[B], oR[B]; const float *st[8][2]; memset(z, 0, sizeof z);
+      for (int i = 0; i < 8; i++) { st[i][0] = (i == 6) ? NULL : z; st[i][1] = (i == 6) ? NULL : z; }
+      lx_hosted_render(h, NULL, st, NULL, 120.0, *beat, 1, oL, oR, B); lx_hosted_render(h, NULL, st, NULL, 120.0, *beat, 1, oL, oR, B); }
+    gp(h, "inSrcLive", buf, sizeof buf);
+    CHECK(strcmp(buf, "0") == 0, "InSrc M3 with no M3 stem falls back to Line (inSrcLive %s)", buf);
+    free(cap);
+}
+
 int main(int argc, char **argv) {
     const char *dir = argc > 1 ? argv[1] : ".";
     char data[512], live[512], p[600];
@@ -87,7 +135,7 @@ int main(int argc, char **argv) {
         if (bi == par_at) { lx_hosted_set_param(h, cmd, "sel:0"); lx_hosted_set_param(h, "v_volume", "0.6"); lx_hosted_set_param(h, "v_pan", "-0.5"); lx_hosted_set_param(h, "v_filter", "0.35"); }
         if (bi == par2_at) { lx_hosted_set_param(h, "v_filter", "0.5"); lx_hosted_set_param(h, "v_pitch", "0.0"); lx_hosted_set_param(h, "v_pan", "0.5"); }
         const float *s1[2] = { inL + (size_t)bi * B, inR + (size_t)bi * B };
-        const float *stems[4][2] = { { s1[0], s1[1] }, { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
+        const float *stems[8][2] = { { s1[0], s1[1] }, { NULL, NULL }, { NULL, NULL }, { NULL, NULL }, { NULL, NULL }, { NULL, NULL }, { NULL, NULL }, { NULL, NULL } };
         double c0 = cpu_now(); unsigned long long k0 = cyc_now();
         lx_hosted_render(h, NULL, stems, NULL, bpm, beat, 1, outL + (size_t)bi * B, outR + (size_t)bi * B, B);
         double dt = cpu_now() - c0; unsigned long long dk = cyc_now() - k0;
@@ -123,6 +171,7 @@ int main(int argc, char **argv) {
     CHECK(rms_late > 0.003, "the loop is still playing at the end (rms %.4f)", rms_late);
     CHECK(atof(b1) > 2.0 && atof(b1) < 3.2, "recorded loop length %.2f s (expected about 2.5)", atof(b1));
     CHECK(rms_in > 0, "test input is not empty");
+    { long pos = 0; double bt = beat; check_stems(h, &pos, &bt); }
     double avg = cpu_sum / cpu_n, mx = cpu_max;
     if (cyc_sum > 0) {   /* Windows: exact per-block cycles, scaled by cycles per CPU-second over the run */
         double total_s = cpu_now() - t_start, hz = (double)(cyc_now() - cyc_start) / total_s;

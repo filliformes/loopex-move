@@ -598,6 +598,8 @@ typedef struct {
     float globalSat,masterComp,masterLoCut,masterHiCut,masterVol;
     float preamp,overdubMode,stability;int selTrack;
     float globalWowFlut,inputMonitor,inputGain;
+    float inputMonitorStem;                /* Mon for sources already in the mix (Master, S1-4, M1-4): 0 = hear them once, from Move / Schwung */
+    int stateLoading;                      /* set_param called from a state load: inputMonitor there is the Line value */
     int inSource;                          /* 0 Line, 1 Master, 2-5 = Schwung S1-4 (pub), 6-9 = Move M1-4 (link-in), 10 = own master out */
     int inChan;                            /* 0 Stereo, 1 Left->both, 2 Right->both, 3 Sum: a mono synth on one jack records to both sides */
     float tdCache; double tdG, tdMk;       /* tape Drive gain + makeup, recomputed when the knob moves */
@@ -1638,6 +1640,9 @@ static void sync_rec_begin(loopex_t *s, Voice *v, int late){
     if(late>0){ if(late>DYN_PRE-1)late=DYN_PRE-1; int r=(s->dynPreW-late+DYN_PRE)%DYN_PRE;
         for(int i=0;i<late;i++){ v->bufferL[i]=s->dynPreL[r]; v->bufferR[i]=s->dynPreR[r]; r++; if(r>=DYN_PRE)r=0; } v->recHead=late; }
 }
+/* InSrc Master, S1-4 and M1-4 are already playing in Move's mix: monitoring them again through Loopex
+ * adds a late, wow-modulated copy (a chorus / short-reverb smear). They get their own Mon, default 0. */
+static int insrc_in_mix(const loopex_t *s){ return s->inSource>=1 && s->inSource<=9; }
 /* Beat / bar events of the grid; also flushes anything pending when SYNC is switched off. */
 static void sync_events(loopex_t *s, int beat, int bar){
     for(int i=0;i<NUM_VOICES;i++){ Voice *v=&s->voice[i]; if(!v->syncPend) continue;
@@ -2747,7 +2752,7 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     s->preamp=1.0f;s->overdubMode=1.0f;s->stability=0.0f;s->selTrack=1;s->rng=42;   /* 1 = Clean; overdub 1 = Multiply default */
     s->midiIn=0;s->midiOut=0;s->midiOutPrev=0;s->armThresh=0.08f;
     s->tapeNoise=0.5f;s->tapeDrive=0.0f;s->tapeHF=1.0f;s->tapeLoCut=0.0f;s->tapeWow=0.0f;s->tapeFlut=0.0f;s->tapeGen=0.0f;
-    s->globalWowFlut=0.0f;s->inputMonitor=0.5f;s->inputGain=1.0f;s->gFlutNextMax=0.5;
+    s->globalWowFlut=0.0f;s->inputMonitor=0.5f;s->inputMonitorStem=0.0f;s->stateLoading=0;s->inputGain=1.0f;s->gFlutNextMax=0.5;
     for(int k=0;k<3;k++){ bq_reset(&s->masterLo[k]); bq_reset(&s->masterHi[k]); }
     s->loOneL=s->loOneR=s->hiOneL=s->hiOneR=0.0; s->loOneK=s->hiOneK=0.0; s->eqPoles=2;
     s->cpuPct=0.0; s->cpuPeak=0.0; s->rootNote=60;
@@ -3758,7 +3763,8 @@ static void render_block(void *inst, int16_t *out_interleaved_lr, int frames) {
             double vL,vR,aL,aR,bL,bR;
             voice_render(&s->voice[vi],s,n,&vL,&vR,&aL,&aR,&bL,&bR);mixL+=vL;mixR+=vR;sAL+=aL;sAR+=aR;sBL+=bL;sBR+=bR;}
         poly_sample(s,&mixL,&mixR,&sAL,&sAR,&sBL,&sBR);   /* MIDI-keyboard poly layer */
-        if(s->inputMonitor>0.005f){double mg=(double)s->inputMonitor;mixL+=inL*mg;mixR+=inR*mg;}
+        float im=insrc_in_mix(s)?s->inputMonitorStem:s->inputMonitor;
+        if(im>0.005f){double mg=(double)im;mixL+=inL*mg;mixR+=inR*mg;}
 
         PROF(3);
         /* Global FX: add the previous block's Palette send returns; capture this block's inputs */
@@ -3967,8 +3973,13 @@ static void set_param(void *inst, const char *key, const char *val) {
     /* State restore: the host hands back the whole blob from get_param("state").
      * Split "key=value" lines and replay each through this same dispatcher.
      * Bounded string work only — no I/O, no alloc — so it is callback-safe. */
+    if(strcmp(key,"inputMonitor")==0){ float x=lb_clampf((float)atof(val),0.0f,1.0f);   /* the knob: the Mon of the current InSrc */
+        if(!s->stateLoading && insrc_in_mix(s)) s->inputMonitorStem=x; else s->inputMonitor=x; return; }
+    SETFR("inMonStem",inputMonitorStem,0.0,1.0)
     if(strcmp(key,"state")==0){
         const char *p=val; char k[64],v[192];
+        s->stateLoading=1;   /* a saved inputMonitor is always the Line value */
+        if(strstr(val,"inputMonitor=") && !strstr(val,"inMonStem=")) s->inputMonitorStem=0.0f;   /* saved before the split */
         if(strstr(val,"pfx15=")){ for(int i=0;i<FXSEQ_STEPS;i++) memset(&s->fx.st[i],0,sizeof s->fx.st[i]); }   /* a full state (it always has pfx15)
                                                                      * replaces the whole pattern: empty steps are not written */
         while(*p){
@@ -4016,6 +4027,7 @@ static void set_param(void *inst, const char *key, const char *val) {
         if(!strstr(val,"inLowFreq=")){
             if(strstr(val,"v0.end="))   /* 0.9.1's End was a fraction of what was left after Start; now it is a length */
                 for(int i=0;i<NUM_VOICES;i++){ Voice *vv=&s->voice[i]; vv->loopEnd=lb_clampf(vv->loopEnd*(1.0f-vv->loopStart),0,1); } }
+        s->stateLoading=0;
         return;
     }
     /* Loopex Live edits a punch effect: "i:j:v" for knob j (webPfx) or LFO param j (webPfl). Same setters as the
@@ -4177,7 +4189,7 @@ static void set_param(void *inst, const char *key, const char *val) {
     SETFR("masterVol",masterVol,0.0,1.5)
     if(strcmp(key,"preamp")==0){int idx=match_enum(val,preamp_opts,NUM_PREAMP);if(idx>=0)s->preamp=(float)idx;else s->preamp=lb_clampf((float)atof(val),0.0f,(float)(NUM_PREAMP-1));return;}
     if(strcmp(key,"overdubMode")==0){int idx=match_enum(val,odmode_opts,3);if(idx>=0)s->overdubMode=(float)idx;else s->overdubMode=lb_clampf((float)atof(val),0.0f,2.0f);return;}
-    SETFR("stability",stability,0.0,1.0) SETFR("globalWowFlut",globalWowFlut,0.0,1.0) SETFR("inputMonitor",inputMonitor,0.0,1.0) SETFR("inputGain",inputGain,0.0,2.0)
+    SETFR("stability",stability,0.0,1.0) SETFR("globalWowFlut",globalWowFlut,0.0,1.0) SETFR("inputGain",inputGain,0.0,2.0)
     SETFR("inLow",inLow,-1.0,1.0) SETFR("inMid",inMid,-1.0,1.0) SETFR("inMidFreq",inMidFreq,0.0,1.0)
     SETFR("inHigh",inHigh,-1.0,1.0) SETFR("inHighFreq",inHighFreq,0.0,1.0) SETFR("inLowFreq",inLowFreq,0.0,1.0)
     SETFR("dynSense",dynSense,0.0,1.0) SETFR("dynError",dynError,0.0,1.0) SETFR("dynSustain",dynSustain,0.0,1.0)
@@ -4511,7 +4523,7 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
     GETP("masterVol",masterVol)
     GETE("preamp",preamp,preamp_opts,NUM_PREAMP); GETE("overdubMode",overdubMode,odmode_opts,3); GETE("inSource",inSource,insrc_opts,11); GETE("inChan",inChan,inchan_opts,4);
     if(strcmp(key,"inSrcLive")==0) return snprintf(buf,buf_len,"%d",s->inSrcLive); GETE("loopFiltMode",loopFilterMode,mfmode_opts,MF_NVOICE);
-    GETP("stability",stability) GETP("globalWowFlut",globalWowFlut) GETP("inputMonitor",inputMonitor) GETP("inputGain",inputGain)
+    GETP("stability",stability) GETP("globalWowFlut",globalWowFlut) if(strcmp(key,"inputMonitor")==0) return snprintf(buf,buf_len,"%.4f",(double)(insrc_in_mix(s)?s->inputMonitorStem:s->inputMonitor)); GETP("inMonStem",inputMonitorStem) GETP("inputGain",inputGain)
     GETP("inLow",inLow) GETP("inMid",inMid) GETP("inMidFreq",inMidFreq) GETP("inHigh",inHigh) GETP("inHighFreq",inHighFreq) GETP("inLowFreq",inLowFreq)
     GETP("dynSense",dynSense) GETP("dynError",dynError) GETP("dynSustain",dynSustain)
     GETE("dynMode",dynMode,dynmode_opts,7);
@@ -4588,7 +4600,7 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         WF("globalSat",s->globalSat);WF("masterComp",s->masterComp);
         WI("masterLoCut",(int)s->masterLoCut);WI("masterHiCut",(int)s->masterHiCut);
         WI("preamp",(int)s->preamp);WI("overdubMode",(int)s->overdubMode);
-        WF("stability",s->stability);WF("globalWowFlut",s->globalWowFlut);WF("inputMonitor",s->inputMonitor);WF("inputGain",s->inputGain);
+        WF("stability",s->stability);WF("globalWowFlut",s->globalWowFlut);WF("inputMonitor",s->inputMonitor);WF("inMonStem",s->inputMonitorStem);WF("inputGain",s->inputGain);
         WI("selTrack",s->selTrack);
         /* Global FX send buses (by effect NAME so ids stay stable across versions) */
         APP("sendAType=%s\nsendBType=%s\n",pfx_name(s->sendAType),pfx_name(s->sendBType));

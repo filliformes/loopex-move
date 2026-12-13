@@ -39,7 +39,8 @@ The screen has three views: the **overview** (track strip, CPU, input level, foo
 | Tap while playing | pause · tap again to restart from Start (click-free) |
 | **Hold the loop's step button** (~0.6 s) | overdub · hold again to stop |
 | **Shift + Undo + pad** | that loop's settings back to factory, audio untouched |
-| Hold a pad (~1 s) | clear the loop (Undo restores it) |
+| Hold a pad (1 s; **Hold** on Settings p3, 0.1–2 s or Off) | clear the loop the moment the time is up (Undo restores it) |
+| **✕ + pad** | clear the loop at once, without the tap a hold starts with (Undo restores it) |
 | Shift + tap | cycle playback speed ½× · 1× · 2× |
 | Mute + tap | quick mute; the playhead keeps running so the loop returns in phase |
 | Copy + pad, then a second pad | clone the first loop into the second (audio and settings, done on the worker) |
@@ -139,7 +140,7 @@ Knobs 5–8 only follow a pad while it is physically held; latched pads keep run
 | Track 3 | **Send FX** | A FX | A Amount | A Macro | A Drift | B FX | B Amount | B Macro | B Drift |
 | Track 4 | **Settings** | Arm Threshold | ODub mode | **LpFlt** (loop filter) | **Root** (a note: the keyboard's root and Resonate's key) | **InCh** (input channels) | **InSrc** (input source) | MIDI In | MIDI Out |
 | Track 4 (page 2) | **Output** | Out | LoCut (20–1000 Hz) | HiCut | PWide (punch width) | Char | gSat (to 2.0) | Glue | Limit |
-| Track 4 (page 3) | **Record** (SYNC only) | Start (Beat / Bar / Cycle) | Len (Tap / 1 · 2 · 4 · 8 bars) | | | | | | |
+| Track 4 (page 3) | **Pads** | Start (Beat / Bar / Cycle) | Len (Tap / 1–32 bars) | Stop (Now / Bar) | Hold (Off · 0.1–2 s) | | | | |
 | Capture | **Dynamic** | Dyn (mode) | Sense | Size | Spread | Error | Sustain | Rnd Pad | Rnd All |
 | Sample | **Drift** | Drift | Rate | Size | FBk | Supr | Blur | Damp | Mix |
 | ≡ (Menu) | **Sessions** | Slot | Save | Load | Del | **Clear** | **Reset** | **Reset All** | **Mode** (ASYNC / SYNC) |
@@ -249,9 +250,10 @@ the grid the next time you turn them, and anything waiting for a beat starts at 
 |---|---|---|
 | Tap to record | starts now | starts on the **next beat** (a tap up to 1/8 beat late still catches the beat) |
 | Tap to close | exactly what you played | **whole bars** (under ¾ bar: whole beats) — it records on to the bar line, or trims |
-| Record Start / Len (Settings p3) | not used (the page says `ASYNC - needs SYNC`) | **Start = Bar**: a tap (or a threshold crossing) records on the **next bar**, with the same 1/8-beat grace from the bar line; a second tap cancels. **Start = Cycle**: a tap records from bar 1 of the next **Len**-bar cycle, counted from when Move's Play was pressed (Len = 4: bars 1, 5, 9 …), and at least 2 beats away, with no late grace, so every take lines up with the song and a guitarist has time to get back to the strings; pressing Play starts a waiting take on that bar 1. Len = Tap counts one-bar cycles. A threshold crossing starts on the next bar. **Len = 1 · 2 · 4 · 8 bars**: the take closes itself that many bars on (clamped to the bars that fit in 45 s); a tap closes it early, in whole bars. Defaults Beat / Tap are the behaviour above |
+| Start / Len (Settings p3) | not used (the page says `Start/Len/Stop need SYNC`) | **Start = Bar**: a tap (or a threshold crossing) records on the **next bar**, with the same 1/8-beat grace from the bar line; a second tap cancels. **Start = Cycle**: a tap records from bar 1 of the next **Len**-bar cycle, counted from when Move's Play was pressed (Len = 4: bars 1, 5, 9 …), and at least 2 beats away, with no late grace, so every take lines up with the song and a guitarist has time to get back to the strings; pressing Play starts a waiting take on that bar 1. Len = Tap counts one-bar cycles. A threshold crossing starts on the next bar. **Len = 1 … 32 bars**: the take closes itself that many bars on, clamped to the bars that fit in 45 s (22 at 120 BPM, all 32 from 171 BPM; the knob shows `32>22` when it clamps); a tap closes it early, in whole bars. Defaults: **Beat**, **Tap** (the behaviour above) |
 | Threshold arm | starts when the input crosses | starts on the beat after it crosses |
 | Un-pause | from Start, now | from Start, **on the next bar** (the pad blinks while it waits) |
+| Pause (Settings p3 **Stop**) | now | **Now** (default), or **Bar**: the loop plays on to the next bar line and pauses there, the same line queued loops start on (the pad blinks white while it waits; tap again to cancel) |
 | Move presses Play | — | every playing loop restarts on bar 1 |
 | Tempo change | loops ignore it | loops **follow the tempo tape-style** (speed and pitch together), from the tempo they were recorded at |
 | Speed / head speeds | 0.1-semitone steps | **¼× ½× ⅔× 1× 3/2× 2× 4×** |
@@ -369,7 +371,7 @@ A Novation LaunchControl XL can play all sixteen loops from hardware. **MIDI In*
 
 | Keys | Action |
 |---|---|
-| Pad tap / hold step / hold pad | rec-play-pause · overdub · clear |
+| Pad tap / hold step / hold pad · ✕ + pad | rec-play-pause · overdub · clear · clear without the tap |
 | Shift + pad | speed ½× 1× 2× |
 | Mute + pad · Copy + pad, pad · Loop + pad | quick mute · clone · loop length |
 | Shift + Sample (+ jog) | threshold-arm (+ threshold) |

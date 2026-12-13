@@ -77,7 +77,8 @@ const mutePressed = new Array(NV).fill(false);   /* pad press was a Mute+tap —
 let tickCount = 0;
 const pressMs   = new Array(NV).fill(0);
 const speedIdx  = new Array(NV).fill(2);   /* 0=0.5x 1=2x 2=1x ; start at 1x */
-const CLEAR_HOLD_MS = 1000;   /* (overdub is Undo+tap now — no double-tap window to keep) */
+let recLenFit = 0;           /* bars Len will actually record at this tempo (0 = unknown / Tap); read on the turn */
+let clearHoldMs = 1000;        /* Settings p3 Hold (0 = off); fires while still held (tick), not on release; X + pad clears without the tap */
 let statusMsg = '', statusMsgUntil = 0;
 function setMsg(m, ticks) { statusMsg = m; statusMsgUntil = tickCount + (ticks || 40); }
 const MSG_READ_TICKS = 110;   /* ~2.5 s: readouts a player needs to actually read (speed, length) */
@@ -248,7 +249,9 @@ const MENU_DEFS = [
       { k:'masterEQ', opts:MEQ_NAMES, lbl:'Char' },   { k:'globalSat', lo:0, hi:2, lbl:'gSat' },
       { k:'masterGlue', lo:0, hi:1, lbl:'Glue' },     { k:'tapeLimit', lo:0, hi:1, lbl:'Limit' },
       { k:'recStart', opts:['Beat','Bar','Cycle'], lbl:'Start' },   /* SYNC: a tap records on the next beat, the next bar, or bar 1 of the next Len cycle */
-      { k:'recLen', opts:['Tap','1 bar','2 bars','4 bars','8 bars'], lbl:'Len' },   /* SYNC: a tap closes it (default), or it closes itself after N bars */
+      { k:'recLen', lo:0, hi:32, int:true, step:1, lbl:'Len' },   /* SYNC: 0 = a tap closes it, else it closes itself after N bars (as many as fit in 45 s) */
+      { k:'recStop', opts:['Now','Bar'], lbl:'Stop' },
+      { k:'clearHold', lo:0, hi:2, step:0.1, lbl:'Hold' },   /* seconds a loop pad is held to clear it; 0 = off (X + pad still clears). Works in ASYNC too */   /* SYNC: a tap on a playing loop pauses it now (default) or on the next bar */
     ],
     [ /* 4 — Dynamic (Capture button): the input plays the sampler (Onward / Continua), plus the randomiser */
       { k:'dynMode', opts:['Off','Level','Onset','Phrase','Clock'], lbl:'Dyn' },   /* Pitch and Novelty exist in the DSP enum (indices 4/5) but are hidden until their analyser is built */
@@ -282,7 +285,7 @@ const MENU_DEFS = [
     ],
 ];
 /* ---- FX sequencer UI state ---- */
-let delHeld = false, delUsed = false, delDownAt = 0;   /* Delete (X) held: gestures; a quick lone tap toggles Run */
+let delHeld = false, delUsed = false, delDownAt = 0, delCleared = false;   /* delCleared: X + loop pad cleared one; release closes the menu, no Run toggle */   /* Delete (X) held: gestures; a quick lone tap toggles Run */
 const delPads = [];                                  /* punch pads pressed while X is held: selection only, no sound */
 let delStepHeld = -1;                                /* step held with X: locks / chance edit, extension anchor */
 let seqRun = false, fxPos = -1, defaultChance = 0, confirmClear = false, confirmWipe = false, confirmReset = false, confirmResetAll = false, confirmDynFull = false;   /* confirmWipe: Sessions > Clear (all loops); confirmReset: Sessions > Reset (selected pad) */
@@ -453,7 +456,7 @@ let menu = -1, menuReload = false, menuPage = 0;
 const MENU_PAGED = { 0: true, 1: true, 3: true };   /* Input, Perform + Settings have a 2nd knob page */
 /* Per-page titles where the two pages are different things. Settings p1 is behaviour and
    I/O; p2 is the output machine, so calling the whole menu 'Output' would mislabel p1. */
-const MENU_PAGE_NAMES = { 0: ['Input Tape', 'Input EQ'], 3: ['Settings', 'Output', 'Record'] };
+const MENU_PAGE_NAMES = { 0: ['Input Tape', 'Input EQ'], 3: ['Settings', 'Output', 'Pads'] };
 function curMenuDefs() { const d = MENU_DEFS[menu]; if (!d) return null; return MENU_PAGED[menu] ? d.slice(menuPage * 8, menuPage * 8 + 8) : d; }
 function menuPages() { const d = MENU_DEFS[menu]; return (d && MENU_PAGED[menu]) ? Math.ceil(d.length / 8) : 1; }
 const menuVals = [0,0,0,0,0,0,0,0];
@@ -517,6 +520,13 @@ function spCmd(v) {
         else host_module_set_param('cmd', v);
     } catch (e) {}
 }
+function pollClearHold() { const f = parseFloat(gp('clearHold')); if (!isNaN(f)) clearHoldMs = Math.round(f * 1000); }   /* a failed read keeps the last value */
+function clearLoop(i) {
+    spCmd('clear:' + i);
+    voiceState[i] = 0; mutes[i] = false; lastCleared = i;
+    enqLED(LEFT_NOTES[i], padColor(i));
+    setMsg('T' + (i + 1) + ' cleared (Undo restores)');
+}
 function gp(key) { try { return host_module_get_param(key); } catch (e) { return null; } }
 function clampf(x, lo, hi) { return x < lo ? lo : (x > hi ? hi : x); }
 
@@ -528,6 +538,7 @@ function padColor(i) {
     if (armedArr[i]) return blinkOn ? BrightRed : Black;    /* armed: blink red until input crosses */
     if (syncPendArr[i] === 1 || syncPendArr[i] === 3) return blinkOn ? BrightRed : Black;   /* SYNC: recording on the next beat / bar */
     if (syncPendArr[i] === 2) return blinkOn ? NeonGreen : DarkGrey;       /* SYNC: back in on the next bar */
+    if (syncPendArr[i] === 4) return blinkOn ? (PLAY_SPEED_COLORS[speedIdx[i]] || NeonGreen) : White;   /* SYNC: playing, pauses on the next bar */
     if (i === cloneSrc) return blinkOn ? White : DarkGrey;  /* clone source blinks */
     if (mutes[i] && voiceState[i] >= 2) return LightGrey;   /* muted (still running) = grey */
     if (voiceState[i] === 2) return PLAY_SPEED_COLORS[speedIdx[i]] || NeonGreen; /* playing: show speed */
@@ -616,7 +627,7 @@ function reloadMenu() {
         const r = gp(d.k);
         if (r === null || r === undefined || r === '') { missed = true; continue; }
         if (d.opts) { let idx = d.opts.indexOf(r); if (idx < 0) idx = parseInt(r) || 0; menuVals[i] = Math.max(0, Math.min(d.opts.length - 1, idx)); if (d.k === 'mClockMode') clkMusic = (r !== 'Free'); }
-        else { const f = parseFloat(r); if (isNaN(f)) missed = true; else menuVals[i] = f; }
+        else { const f = parseFloat(r); if (isNaN(f)) missed = true; else { menuVals[i] = f; if (d.k === 'clearHold') clearHoldMs = Math.round(f * 1000); } }
     }
     menuReload = missed;
 }
@@ -698,12 +709,14 @@ function menuKnob(k, delta) {
         const step = d.step || Math.max(1, Math.round((d.hi - d.lo) * 0.02));
         const nv = Math.max(d.lo, Math.min(d.hi, Math.round(menuVals[k] + delta * step)));
         menuVals[k] = nv; sp(d.k, String(nv)); lastKnobVal = d.k === 'rootNote' ? noteName(nv) : String(nv);
+        if (d.k === 'recLen') { const fb = parseInt(gp('recLenFit')); recLenFit = isNaN(fb) ? 0 : fb; lastKnobVal = knobInfo(d, k)[1]; }   /* read on the turn, never on draw */
     } else {
         if (menu === 6) delUsed = true;
         const step = d.step || (d.hi - d.lo) * 0.006;   /* fine + continuous: no stepping on sound controls */
         let nv = clampf(menuVals[k] + delta * step, d.lo, d.hi);
         if (d.k === 'mClock' && (menuVals[k] - 0.5) * (nv - 0.5) < 0) nv = 0.5;   /* catch exact unity (1.00x) when crossing centre */
-        menuVals[k] = nv; sp(d.k, nv.toFixed(4)); lastKnobVal = (d.k === 'mClock' || d.dynU || d.k === 'sendAM2' || d.k === 'sendBM2' || (syncOn && (d.k === 'stStep' || d.k === 'driftRate'))) ? knobInfo(d, k)[1] : ((d.hi - d.lo > 4) ? String(Math.round(nv)) : nv.toFixed(2));
+        if (d.k === 'clearHold') { nv = Math.round(nv * 10) / 10; clearHoldMs = Math.round(nv * 1000); }
+        menuVals[k] = nv; sp(d.k, nv.toFixed(4)); lastKnobVal = (d.k === 'mClock' || d.k === 'clearHold' || d.dynU || d.k === 'sendAM2' || d.k === 'sendBM2' || (syncOn && (d.k === 'stStep' || d.k === 'driftRate'))) ? knobInfo(d, k)[1] : ((d.hi - d.lo > 4) ? String(Math.round(nv)) : nv.toFixed(2));
     }
     lastKnob = k; lastKnobLbl = d.lbl;
 }
@@ -1094,6 +1107,8 @@ function knobInfo(d, i) {
     const f = (raw - d.lo) / ((d.hi - d.lo) || 1);
     if (d.k === 'rootNote') return [isFinite(f) ? f : 0, noteName(raw)];
     if (inMenu && (d.k === 'sendAM2' || d.k === 'sendBM2')) { const m = pfxMacroDisp(PFX_NAMES[Math.round(menuVals[i - 2]) || 0], raw); if (m) return [f, m]; }
+    if (d.k === 'recLen') { const n = Math.round(raw); return [isFinite(f) ? f : 0, n < 1 ? 'Tap' : (recLenFit > 0 && recLenFit < n) ? n + '>' + recLenFit : n + (n === 1 ? ' bar' : ' bars')]; }
+    if (d.k === 'clearHold') return [isFinite(f) ? f : 0, raw < 0.05 ? 'Off' : raw.toFixed(1) + ' s'];
     if (d.k === 'mClock') {
         const semis = (raw - 0.5) * 48;   /* +-24 st */
         if (clkMusic) { let sn = MCLK_SEMI_UI[0]; for (const v of MCLK_SEMI_UI) if (Math.abs(v - semis) < Math.abs(sn - semis)) sn = v;
@@ -1252,7 +1267,7 @@ const FULL_NAMES = {
     masterHiCut: 'Master Hi Cut', globalSat: 'Global Sat', midiIn: 'MIDI In', armThresh: 'Arm Threshold',
     tapeDrive: 'Tape Drive', tapeWow: 'Tape Wow', tapeFlut: 'Tape Flutter', tapeHF: 'Tape HF Loss',
     tapeLoCut: 'Tape Lo Cut', tapeNoise: 'Tape Noise', tapeGen: 'Generations',
-    sessSlot: 'Session Slot', sessSave: 'Save Session', sessLoad: 'Load Session', sessClear: 'Clear All Loops', sessReset: 'Reset Current Pad', sessResetAll: 'Reset All Pads', syncMode: 'Loop Mode', recStart: 'Record Start', recLen: 'Record Length',
+    sessSlot: 'Session Slot', sessSave: 'Save Session', sessLoad: 'Load Session', sessClear: 'Clear All Loops', sessReset: 'Reset Current Pad', sessResetAll: 'Reset All Pads', syncMode: 'Loop Mode', recStart: 'Record Start', recLen: 'Record Length', recStop: 'Stop Playing', clearHold: 'Hold to Clear',
     fxseqRun: 'FX Seq Run', fxseqSpeed: 'Step Speed', fxseqLen: 'Pattern Length', fxseqChance: 'Play Chance',
     fxseqGate: 'Gate', fxseqSwing: 'Swing', fxseqDir: 'Direction', fxseqClear: 'Clear Pattern',
     mfCut: 'Master Cut', mfReso: 'Master Reso', mfMode: 'Filter Mode', mClock: 'Master Clock',
@@ -1466,6 +1481,7 @@ function drawUI() {
 globalThis.init = function () {
     for (let i = 0; i < NV; i++) voiceState[i] = 0;
     pollStates();
+    pollClearHold();
     reloadKnobs();
     pollSeqMirror();
     paintAll(true);
@@ -1474,6 +1490,7 @@ globalThis.init = function () {
 globalThis.onUnload = function () { clearAllLEDs(); };
 globalThis.onResume = function () {
     pollStates();                 /* DSP is the truth after a suspend */
+    pollClearHold();
     needReload = true; dirty = true;
     resumeRepaint = 6;            /* force a full LED repaint over the next ticks */
     paintAll(true);
@@ -1482,6 +1499,8 @@ globalThis.onResume = function () {
 globalThis.tick = function () {
     if (globalThis.overtakeParked) return;
     tickCount++;
+    if (clearHoldMs > 0) for (let i = 0; i < NV; i++) if (pressMs[i] > 0 && !mutePressed[i] && now() - pressMs[i] >= clearHoldMs) {   /* hold = clear, while still held */
+        pressMs[i] = 0; mutePressed[i] = true; clearLoop(i); }
     if (needReload) reloadKnobs();
     if (menuReload) reloadMenu();
     if ((menu === 5 || sessPending) && tickCount % 4 === 0) {
@@ -1490,7 +1509,7 @@ globalThis.tick = function () {
             if (st === 'OK') {
                 needReload = true; menuReload = true; pollSessNames();
                 if (sessPending === 'save') { sessCurrent = sessPendSlot; savedBurstAt = now(); setMsg('Saved !'); }
-                else if (sessPending === 'load') { sessCurrent = sessPendSlot; setMsg('Loaded session ' + sessPendSlot); pollSeqMirror(); reloadPunchMirrors(); pollStates(); setButtonLED(MoveDelete, seqRun ? WhiteLedBright : WhiteLedDim, true); }
+                else if (sessPending === 'load') { sessCurrent = sessPendSlot; pollClearHold(); setMsg('Loaded session ' + sessPendSlot); pollSeqMirror(); reloadPunchMirrors(); pollStates(); setButtonLED(MoveDelete, seqRun ? WhiteLedBright : WhiteLedDim, true); }
                 else if (sessPending === 'delete') { if (sessCurrent === sessPendSlot) sessCurrent = 0; setMsg('Deleted slot ' + sessPendSlot); }
                 sessPending = '';
             }
@@ -1531,8 +1550,8 @@ globalThis.tick = function () {
         const src = gp('inSource'), live = gp('inSrcLive');
         if (src && live === '0' && /^[SM][1-4]$/.test(src)) setMsg(src + ' unavailable - using Line');
     }
-    /* Record Start / Len act only in SYNC: in ASYNC a tap still records at once. While Settings p3 is open, say so. */
-    if (menu === 3 && menuPage === 2 && !syncOn && tickCount % 12 === 3) setMsg('ASYNC - needs SYNC (Menu K8)');
+    /* Start / Len / Stop act only in SYNC (Hold works in both). While Settings p3 is open in ASYNC, say so. */
+    if (menu === 3 && menuPage === 2 && !syncOn && tickCount % 12 === 3) setMsg('Start/Len/Stop need SYNC');
     if (captureDownAt && !captureLong && now() - captureDownAt >= CAPTURE_LONG_MS) { captureLong = true; toggleDyn(); }
     for (let t = 0; t < NV; t++) if (stepDownAt[t] && !stepLong[t] && now() - stepDownAt[t] >= STEP_LONG_MS) { stepLong[t] = true; stepOverdub(t); }
     if (dynOn && tickCount % 20 === 0) paintNav();   /* drive the listening blink */
@@ -1620,11 +1639,11 @@ globalThis.onMidiMessageInternal = function (data) {
             return;
         }
         if (d1 === MoveDelete) {                                              /* X: FX sequencer */
-            if (d2 > 0) { delHeld = true; delUsed = false; delDownAt = now(); delStepHeld = -1;
+            if (d2 > 0) { delHeld = true; delUsed = false; delCleared = false; delDownAt = now(); delStepHeld = -1;
                 if (menu !== 6) { menu = 6; menuReload = true; paintTrackLEDs(); paintNav(); }
                 showView('knobs'); paintSteps(); dirty = true; }
             else { delHeld = false; delPads.length = 0; delStepHeld = -1;
-                if (!delUsed) { if (now() - delDownAt < 400) setSeqRun(!seqRun); menu = -1; paintTrackLEDs(); paintNav(); }
+                if (!delUsed) { if (!delCleared && now() - delDownAt < 400) setSeqRun(!seqRun); menu = -1; paintTrackLEDs(); paintNav(); }
                 paintSteps(); dirty = true; }
             return;
         }
@@ -1718,6 +1737,9 @@ globalThis.onMidiMessageInternal = function (data) {
                     setMsg('T' + (cloneSrc + 1) + ' -> T' + (i + 1)); cloneSrc = -1; }
                 else { cloneSrc = -1; setMsg('clone cancelled'); }
                 return;
+            }
+            if (delHeld) {                              /* X + pad: clear at once, without the tap a hold starts with */
+                mutePressed[i] = true; delCleared = true; clearLoop(i); return;
             }
             if (loopHeld) {                             /* Loop+pad: cycle loop-length multiple */
                 mutePressed[i] = true;
@@ -1834,13 +1856,8 @@ globalThis.onMidiMessageInternal = function (data) {
         }
         if (d1 in NOTE_TO_LEFT) {
             const i = NOTE_TO_LEFT[d1];
-            if (mutePressed[i]) { mutePressed[i] = false; return; }   /* release of a Mute+tap — never clears */
-            if (pressMs[i] > 0 && now() - pressMs[i] >= CLEAR_HOLD_MS) {   /* long-press = clear loop */
-                spCmd('clear:' + i);
-                voiceState[i] = 0; mutes[i] = false; lastCleared = i;
-                enqLED(LEFT_NOTES[i], padColor(i));
-                setMsg('T' + (i + 1) + ' cleared (Undo restores)');
-            }
+            pressMs[i] = 0;                             /* released before the hold: it was a tap */
+            mutePressed[i] = false;                     /* release of a modifier combo / a hold that cleared */
             return;
         }
         if (d1 in NOTE_TO_RIGHT) {                  /* release punch effect */

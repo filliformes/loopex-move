@@ -447,7 +447,8 @@ typedef struct {
     int psLate, psLateRun, psLateMax; long psLateCount; double psReady;   /* result missing -> ride to dry over ~3 ms; count for the profile */
     int dynDie;                       /* dynamic sampler Sustain: samples until this capture is paused (0 = none / infinite) */
     int dynSpent;                     /* a capture whose Sustain ran out: its pad is free again, no question asked */
-    int syncPend;                     /* SYNC: 1 = record on the next beat, 2 = play from Start on the next bar */
+    int syncPend;                     /* SYNC: 1 = record on the next beat, 2 = play from Start on the next bar, 3 = record on the next bar, 4 = pause on the next bar */
+    long syncAt;                      /* SYNC Start = Cycle: the bar (barIdx) a syncPend 3 take waits for; -1 = the next bar */
     int recTarget;                    /* SYNC: keep recording until this length (the tap-close rounded up to a bar) */
     double recBpm, tempoSm;           /* tempo the loop was recorded at; the glided varispeed ratio that follows Move's tempo */
     double winS, winL; int winLEN;    /* glided loop window (start, length in samples); snaps when the recording changes */
@@ -617,7 +618,7 @@ typedef struct {
     /* SYNC (0.9.5): a beat grid that always runs, so switching modes never has to start anything.
      * beatPos advances by the tempo every sample and is pulled onto Move's MIDI clock (Start / Song
      * Position give it the bar). */
-    int sync; double bpm, beatPos; long beatIdx, barIdx; int startEvt, gridLocked; int dynSizeS; long dynClkIdx;   /* Move's MIDI clock (24 per beat): ticks since Start, samples since the last tick, a boundary to act on */
+    int sync; double bpm, beatPos; long beatIdx, barIdx; int startEvt, gridLocked; int dynSizeS; long dynClkIdx; int recStart, recLen, recStop;   /* Move's MIDI clock (24 per beat): ticks since Start, samples since the last tick, a boundary to act on */
     float dynSenseCache; double dynThrCache;          /* Sense -> threshold, recomputed only when Sense moves */   /* filled pads are only replaced once the player said yes; until then a full range parks the sampler and raises dynFull for the UI */
     int inSrcLive;                         /* 1 when the selected source delivered audio this block; 0 = stem unavailable, fell back to Line */
     la_in_shm_t *laShm; int laFd; uint32_t laRead; int laSlotCur;   /* Link Audio track source (OG Move tracks) */
@@ -710,6 +711,7 @@ typedef struct {
     int midiOut, midiOutPrev;              /* mirror loop state to a LaunchControl XL's LEDs */
     uint8_t ledFocusCache[16], ledMuteCache[16];
     float armThresh;         /* threshold-armed record level (0..1) */
+    float clearHold;         /* UI: seconds a pad is held to clear it, 0 = off; kept here only so sessions save it */
     Biquad inEqLo,inEqMid,inEqHi,inTapeLp,inTapeHp,inBump; float bumpCache;
     double iFlutBufL[FLUTTER_BUF],iFlutBufR[FLUTTER_BUF]; int iFlutWr; double iFlutPhW,iFlutPhF;
     double genLpL[4],genLpR[4]; Biquad genBump[4]; int genBumpOn;   /* Generations: per-pass loss and per-pass head bump */ double vhsCmpL,vhsCmpR;
@@ -1632,17 +1634,39 @@ static int sync_round_len(const loopex_t *s, int L){
     if(t>(double)LOOP_SAMPLES) t=floor((double)LOOP_SAMPLES/bar)*bar; if(t<bs)t=bs;
     return (int)(t+0.5);
 }
+/* SYNC Len: a take of recLen whole bars (0 = Tap closes it), clamped to the bars that fit in a loop. */
+#define REC_LEN_MAX 32
+static int sync_fit_bars(const loopex_t *s){   /* Len as it will record at the current tempo: 0 = Tap */
+    int n=s->recLen; if(n<=0) return 0;
+    double fit=floor((double)LOOP_SAMPLES/(4.0*sync_beatS(s))); if(fit<1.0)fit=1.0;
+    return ((double)n>fit)?(int)fit:n;
+}
+static int sync_fixed_len(const loopex_t *s){
+    int n=sync_fit_bars(s); if(!n) return 0;
+    return (int)((double)n*4.0*sync_beatS(s)+0.5);
+}
 /* Start a take now, with the last `late` samples of input as its head (a tap that came just AFTER the beat). */
 static void sync_rec_begin(loopex_t *s, Voice *v, int late){
     v->state=VS_RECORDING; v->recHead=0; v->loopLen=0; v->disintGen=0; v->recTarget=0; v->syncPend=0; v->recBpm=s->bpm; v->tempoSm=1.0; wear_zero(v);
+    if(s->sync) v->recTarget=sync_fixed_len(s);   /* SYNC Len: closes itself on the bar line N bars on */
     if(late>0){ if(late>DYN_PRE-1)late=DYN_PRE-1; int r=(s->dynPreW-late+DYN_PRE)%DYN_PRE;
         for(int i=0;i<late;i++){ v->bufferL[i]=s->dynPreL[r]; v->bufferR[i]=s->dynPreR[r]; r++; if(r>=DYN_PRE)r=0; } v->recHead=late; }
+}
+/* SYNC Start = Cycle: the bar (barIdx) that begins the next Len-bar cycle, counted from Move's Play
+ * (bar 1 = barIdx 0), at least 2 beats away. Len = Tap: cycles of one bar. */
+static long sync_cycle_at(const loopex_t *s){
+    long n=s->recLen; if(n<1)n=1;
+    long b=((long)floor(floor(s->beatPos/4.0)/(double)n)+1)*n;
+    if(4.0*(double)b-s->beatPos<2.0) b+=n;
+    return b;
 }
 /* Beat / bar events of the grid; also flushes anything pending when SYNC is switched off. */
 static void sync_events(loopex_t *s, int beat, int bar){
     for(int i=0;i<NUM_VOICES;i++){ Voice *v=&s->voice[i]; if(!v->syncPend) continue;
-        if(v->syncPend==1 && (beat||!s->sync)){ if(v->state==VS_EMPTY) sync_rec_begin(s,v,0); else v->syncPend=0; }
-        else if(v->syncPend==2 && (bar||!s->sync)){ v->syncPend=0; if(v->state==VS_PAUSED&&v->loopLen>0){ v->state=VS_PLAYING; v->retrigPend=1; } } }
+        if(v->syncPend==3 && bar && s->sync && v->syncAt>=0 && s->barIdx<v->syncAt) continue;   /* Cycle: not yet the 1 of the cycle */
+        if((v->syncPend==1 && (beat||!s->sync)) || (v->syncPend==3 && (bar||!s->sync))){ if(v->state==VS_EMPTY) sync_rec_begin(s,v,0); else v->syncPend=0; }
+        else if(v->syncPend==2 && (bar||!s->sync)){ v->syncPend=0; if(v->state==VS_PAUSED&&v->loopLen>0){ v->state=VS_PLAYING; v->retrigPend=1; } }
+        else if(v->syncPend==4 && (bar||!s->sync)){ v->syncPend=0; if(v->state==VS_PLAYING) v->state=VS_PAUSED; } }   /* Stop = Bar: out on the same line the queued ones come in */
     if(s->startEvt){ s->startEvt=0;   /* Move pressed Play: every playing loop from Start, on bar 1 (crossfaded) */
         if(s->sync) for(int i=0;i<NUM_VOICES;i++){ Voice *v=&s->voice[i]; if(v->state==VS_PLAYING&&v->loopLen>0) v->retrigPend=1; } }
 }
@@ -2745,7 +2769,7 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     }
     s->globalSat=0.0f;s->masterComp=0.0f;s->masterLoCut=20.0f;s->masterHiCut=20000.0f;s->masterVol=1.0f;
     s->preamp=1.0f;s->overdubMode=1.0f;s->stability=0.0f;s->selTrack=1;s->rng=42;   /* 1 = Clean; overdub 1 = Multiply default */
-    s->midiIn=0;s->midiOut=0;s->midiOutPrev=0;s->armThresh=0.08f;
+    s->midiIn=0;s->midiOut=0;s->midiOutPrev=0;s->armThresh=0.08f;s->clearHold=1.0f;
     s->tapeNoise=0.5f;s->tapeDrive=0.0f;s->tapeHF=1.0f;s->tapeLoCut=0.0f;s->tapeWow=0.0f;s->tapeFlut=0.0f;s->tapeGen=0.0f;
     s->globalWowFlut=0.0f;s->inputMonitor=0.5f;s->inputGain=1.0f;s->gFlutNextMax=0.5;
     for(int k=0;k<3;k++){ bq_reset(&s->masterLo[k]); bq_reset(&s->masterHi[k]); }
@@ -2758,7 +2782,7 @@ static void *create_instance(const char *module_dir, const char *json_defaults) 
     s->inLow=0.0f;s->inMid=0.0f;s->inMidFreq=0.5f;s->inHigh=0.0f;s->inHighFreq=0.748f;   /* 0.748 on the log sweep = 10 kHz, the 424's shelf */
     s->inLowFreq=0.39794f;   /* 40*10^0.398 = 100 Hz, the 424's shelf */
     s->dynMode=0;s->dynSense=0.5f;s->dynSize=8;s->dynSpread=16;   /* defaults: Size = Free (record until quiet), Spread = all 16 pads */s->dynError=0.0f;s->dynSustain=1.0f;
-    s->dynRecVoice=-1;s->dynRecLeft=0;s->dynHold=0;s->dynRounded=0;s->dynOverwrite=0;s->dynWait=0;s->dynFull=0;s->clkTick=0;s->clkAge=1<<29;s->clkFire=0;s->clkSeenStart=0;s->sync=0;s->bpm=120.0;s->beatPos=0.0;s->beatIdx=0;s->barIdx=0;s->startEvt=0;s->gridLocked=0;s->dynSizeS=4;s->dynClkIdx=-1;s->fx.syncIdx=-999999;s->dynSenseCache=-1.0f;s->dynThrCache=0.0;s->dynArmed=0;s->dynCursor=0;s->dynClockLeft=1;s->dynCount=0;s->dynLastPad=-1;
+    s->dynRecVoice=-1;s->dynRecLeft=0;s->dynHold=0;s->dynRounded=0;s->dynOverwrite=0;s->dynWait=0;s->dynFull=0;s->clkTick=0;s->clkAge=1<<29;s->clkFire=0;s->clkSeenStart=0;s->sync=0;s->bpm=120.0;s->beatPos=0.0;s->beatIdx=0;s->barIdx=0;s->startEvt=0;s->gridLocked=0;s->dynSizeS=4;s->dynClkIdx=-1;s->recStart=0;s->recLen=0;s->recStop=0;   /* SYNC defaults: next beat, Tap, stop now (the behaviour before page 3) */s->fx.syncIdx=-999999;s->dynSenseCache=-1.0f;s->dynThrCache=0.0;s->dynArmed=0;s->dynCursor=0;s->dynClockLeft=1;s->dynCount=0;s->dynLastPad=-1;
     bq_reset(&s->inEqLo);bq_reset(&s->inEqMid);bq_reset(&s->inEqHi);bq_reset(&s->inTapeLp);bq_reset(&s->inTapeHp);
     bq_reset(&s->inBump); s->bumpCache=-1.0f;
     s->busA=pfx_create(44100.0f); s->busB=pfx_create(44100.0f); s->punchFx=pfx_create(44100.0f);
@@ -2857,11 +2881,14 @@ static void on_midi(void *inst, const uint8_t *msg, int len, int source) {
             long per=(long)(DYN_BEATS[dyn_size_idx(s)]*24.0+0.5); if(per<1)per=1;
             if(s->clkTick%per==0) s->clkFire=1; }
         else if(msg[0]==0xFA){ s->clkTick=0; s->clkSeenStart=1; s->clkAge=0; s->clkFire=1;   /* Start: bar 1, beat 1 */
-            s->beatPos=0.0; s->beatIdx=-1; s->barIdx=-1; s->gridLocked=1; s->startEvt=1; }
+            s->beatPos=0.0; s->beatIdx=-1; s->barIdx=-1; s->gridLocked=1; s->startEvt=1;
+            for(int i=0;i<NUM_VOICES;i++) if(s->voice[i].syncPend==3&&s->voice[i].syncAt>=0) s->voice[i].syncAt=0; }   /* a waiting Cycle take starts on this bar 1 */
         return; }
     if(len<3)return;
     if(msg[0]==0xF2){ long spp=(long)(msg[1]&0x7F)|((long)(msg[2]&0x7F)<<7);   /* Song Position (16ths): the bar without a Start */
-        s->beatPos=(double)spp/4.0; s->clkTick=spp*6; s->beatIdx=(long)floor(s->beatPos); s->barIdx=(long)floor(s->beatPos/4.0); s->gridLocked=1; s->clkSeenStart=1; return; }
+        s->beatPos=(double)spp/4.0; s->clkTick=spp*6; s->beatIdx=(long)floor(s->beatPos); s->barIdx=(long)floor(s->beatPos/4.0); s->gridLocked=1; s->clkSeenStart=1;
+        for(int i=0;i<NUM_VOICES;i++) if(s->voice[i].syncPend==3&&s->voice[i].syncAt>=0) s->voice[i].syncAt=sync_cycle_at(s);   /* moved: count the cycle from the new place */
+        return; }
     uint8_t status=msg[0]&0xF0,d1=msg[1],d2=msg[2];
 
     /* Overtake: internal pad/knob input is owned by ui.js, which drives the DSP
@@ -3719,7 +3746,7 @@ static void render_block(void *inst, int16_t *out_interleaved_lr, int frames) {
         { double lvl=fabs(inL)>fabs(inR)?fabs(inL):fabs(inR);
           if(lvl>(double)s->armThresh){
             for(int vi=0;vi<NUM_VOICES;vi++){ Voice *v=&s->voice[vi];
-                if(v->armed){ v->armed=0; if(s->sync) v->syncPend=1; else sync_rec_begin(s,v,0); } } } }   /* SYNC: the crossing arms the next beat */
+                if(v->armed){ v->armed=0; if(s->sync){ v->syncPend=s->recStart?3:1; v->syncAt=-1; } else sync_rec_begin(s,v,0); } } } }   /* SYNC: the crossing arms the next beat (Start = Bar: bar) */
         PROF(1);
         for(int vi=0;vi<NUM_VOICES;vi++){Voice *v=&s->voice[vi];
             if(v->state==VS_RECORDING){if(v->recHead<LOOP_SAMPLES){v->bufferL[v->recHead]=inSL;v->bufferR[v->recHead]=inSR;v->recHead++;}
@@ -3917,6 +3944,8 @@ static const char *odmode_opts[]={"Replace","Multiply","Disint"};
 static const char *insrc_opts[]={"Line","Master","S1","S2","S3","S4","M1","M2","M3","M4","Self"};
 static const char *inchan_opts[]={"Stereo","Left","Right","Sum"};
 static const char *sync_opts[]={"ASYNC","SYNC"};
+static const char *recstart_opts[]={"Beat","Bar","Cycle"};
+static const char *recstop_opts[]={"Now","Bar"};
 static const char *dynmode_opts[]={"Off","Level","Onset","Phrase","Pitch","Novelty","Clock"};
 static const char *dynsize_opts[]={"1/16","1/8","1/4","1/2","1 bar","2 bars","4 bars","8 bars","Free"};
 static const char *midiin_opts[]={"Off","Keys","Ctrl"};   /* external MIDI: ignore / keyboard poly / LCXL control */
@@ -3932,9 +3961,11 @@ static void voice_tap(loopex_t *s, int vi) {
     switch(v->state){
     case VS_EMPTY:
         if(s->sync){   /* SYNC: on the next beat - or now, if the tap came just after one (up to 1/8 beat late, taken from the input history) */
-            if(v->syncPend==1){ v->syncPend=0; break; }   /* a second tap cancels */
-            double bs=sync_beatS(s); int late=(int)((s->beatPos-floor(s->beatPos))*bs);
-            if(late<=(int)(bs*0.125) && late<DYN_PRE-1) sync_rec_begin(s,v,late); else v->syncPend=1;
+            if(v->syncPend==1||v->syncPend==3){ v->syncPend=0; break; }   /* a second tap cancels */
+            if(s->recStart==2){ v->syncPend=3; v->syncAt=sync_cycle_at(s); break; }   /* Cycle: bar 1 of the next Len cycle; no late grace */
+            double bs=sync_beatS(s), gb=s->recStart?4.0:1.0, gp=s->beatPos/gb;   /* Start = Bar: the same grace, from the bar line */
+            int late=(int)((gp-floor(gp))*gb*bs);
+            if(late<=(int)(bs*0.125) && late<DYN_PRE-1) sync_rec_begin(s,v,late); else v->syncPend=s->recStart?3:1;
             break; }
         sync_rec_begin(s,v,0); break;   /* fresh take: Disint starts gentle again */
     case VS_RECORDING:
@@ -3943,7 +3974,8 @@ static void voice_tap(loopex_t *s, int vi) {
             else v->recTarget=t;
             break; }
         v->loopLen=v->recHead; v->playHead=0; v->playPhase=0.0; v->state=VS_PLAYING; break;
-    case VS_PLAYING: v->state=VS_PAUSED; v->syncPend=0; break;
+    case VS_PLAYING: if(s->sync && s->recStop){ v->syncPend=(v->syncPend==4)?0:4; break; }   /* SYNC Stop = Bar: keep playing to the bar line; a second tap cancels */
+        v->state=VS_PAUSED; v->syncPend=0; break;
     case VS_PAUSED: if(s->sync){ v->syncPend=(v->syncPend==2)?0:2; break; }   /* SYNC: back in on the next bar */
         v->state=VS_PLAYING; v->retrigPend=1; break;   /* un-pause restarts from Start, not where it froze */
     case VS_OVERDUBBING: if((int)s->overdubMode==OD_DISINTEGRATION)atomic_store(&s->disintReq,vi+1); v->state=VS_PLAYING; break;
@@ -3954,7 +3986,7 @@ static void voice_odub(loopex_t *s, int vi) {
     if(vi<0||vi>=NUM_VOICES)return; Voice *v=&s->voice[vi]; s->selTrack=vi+1;
     v->dynDie=0; v->dynSpent=0;
     switch(v->state){
-    case VS_PLAYING: case VS_PAUSED: v->state=VS_OVERDUBBING; v->recHead=v->playHead; v->dubSamples=0;   /* DUB readout counts this pass */
+    case VS_PLAYING: case VS_PAUSED: v->state=VS_OVERDUBBING; v->syncPend=0; v->recHead=v->playHead; v->dubSamples=0;   /* DUB readout counts this pass */
         { s->histGroup++; UndoRec *r=undo_push(s,UR_OVERDUB,vi); r->len=v->loopLen; r->genCur++; if(!r->genCur)r->genCur=1; r->cur=r->genCur; s->odRec=(int)(r-s->hist); } break;   /* fresh undo point */
     case VS_OVERDUBBING: if((int)s->overdubMode==OD_DISINTEGRATION)atomic_store(&s->disintReq,vi+1); v->state=VS_PLAYING; break;
     case VS_RECORDING: v->loopLen=v->recHead; v->playHead=0; v->playPhase=0.0; v->state=VS_PLAYING; break;
@@ -4180,7 +4212,7 @@ static void set_param(void *inst, const char *key, const char *val) {
     SETFR("stability",stability,0.0,1.0) SETFR("globalWowFlut",globalWowFlut,0.0,1.0) SETFR("inputMonitor",inputMonitor,0.0,1.0) SETFR("inputGain",inputGain,0.0,2.0)
     SETFR("inLow",inLow,-1.0,1.0) SETFR("inMid",inMid,-1.0,1.0) SETFR("inMidFreq",inMidFreq,0.0,1.0)
     SETFR("inHigh",inHigh,-1.0,1.0) SETFR("inHighFreq",inHighFreq,0.0,1.0) SETFR("inLowFreq",inLowFreq,0.0,1.0)
-    SETFR("dynSense",dynSense,0.0,1.0) SETFR("dynError",dynError,0.0,1.0) SETFR("dynSustain",dynSustain,0.0,1.0)
+    SETFR("clearHold",clearHold,0.0,2.0) SETFR("dynSense",dynSense,0.0,1.0) SETFR("dynError",dynError,0.0,1.0) SETFR("dynSustain",dynSustain,0.0,1.0)
     if(strcmp(key,"dynMode")==0){ int i=match_enum(val,dynmode_opts,7); int nm=(i>=0)?i:(int)lb_clampf((float)atof(val),0,6);
         if(nm!=s->dynMode){ s->dynOverwrite=0; s->dynWait=0; s->dynFull=0; if(s->dynMode==0&&nm!=0){ s->dynBase=s->selTrack-1; s->dynCursor=0; } }   /* a fresh start asks again before overwriting */
         s->dynMode=nm; s->dynClockLeft=1; s->dynArmed=0; return; }
@@ -4194,6 +4226,9 @@ static void set_param(void *inst, const char *key, const char *val) {
             if(!nv){ sync_events(s,1,1); for(int k=0;k<NUM_VOICES;k++) if(s->voice[k].recTarget>0) s->voice[k].recTarget=s->voice[k].recHead+1; } }   /* ASYNC: pending starts now, a take waiting for its bar line closes at once */
         return; }
     if(strcmp(key,"dynSpread")==0){ s->dynSpread=(int)lb_clampf((float)atof(val),1,16); return; }
+    if(strcmp(key,"recStart")==0){ int i=match_enum(val,recstart_opts,3); s->recStart=(i>=0)?i:(int)lb_clampf((float)atof(val),0,2); return; }   /* SYNC: a tap records on the next beat / bar / bar 1 of the Len cycle */
+    if(strcmp(key,"recLen")==0){ s->recLen=(int)lb_clampf((float)atof(val),0,REC_LEN_MAX); return; }   /* SYNC: 0 = Tap closes it, else N bars ("4 bars" parses as 4, "Tap" as 0) */
+    if(strcmp(key,"recStop")==0){ int i=match_enum(val,recstop_opts,2); s->recStop=(i>=0)?i:(atof(val)>0.5); return; }   /* SYNC: a tap pauses now, or on the next bar */
     SETFR("tapeNoise",tapeNoise,0.0,1.0) SETFR("tapeDrive",tapeDrive,0.0,1.0) SETFR("tapeHF",tapeHF,0.0,1.0)
     if(strcmp(key,"midiIn")==0){ int i=match_enum(val,midiin_opts,3); if(i<0)i=(strcmp(val,"On")==0)?1:(int)lb_clampf((float)atof(val),0,2); s->midiIn=i; return; }
     if(strcmp(key,"midiOut")==0){ s->midiOut=(strcmp(val,"On")==0||atof(val)>0.5)?1:0; return; }
@@ -4517,6 +4552,10 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
     GETE("dynMode",dynMode,dynmode_opts,7);
     if(strcmp(key,"dynSize")==0){ int i=dyn_size_raw(s); if(i<0)i=0; if(i>8)i=8; return snprintf(buf,buf_len,"%s",dynsize_opts[i]); }
     if(strcmp(key,"syncMode")==0) return snprintf(buf,buf_len,"%s",sync_opts[s->sync?1:0]);
+    if(strcmp(key,"recStart")==0) return snprintf(buf,buf_len,"%s",recstart_opts[(s->recStart>=0&&s->recStart<3)?s->recStart:0]);
+    if(strcmp(key,"recLen")==0) return snprintf(buf,buf_len,"%d",s->recLen);
+    if(strcmp(key,"recLenFit")==0) return snprintf(buf,buf_len,"%d",sync_fit_bars(s));   /* the bars Len records at this tempo (45 s cap) */
+    if(strcmp(key,"recStop")==0) return snprintf(buf,buf_len,"%s",recstop_opts[s->recStop?1:0]);
     if(strcmp(key,"syncPend")==0){ if(buf_len<NUM_VOICES+1)return -1; for(int i=0;i<NUM_VOICES;i++) buf[i]=(char)('0'+s->voice[i].syncPend); buf[NUM_VOICES]=0; return NUM_VOICES; }
     if(strcmp(key,"dynSpread")==0) return snprintf(buf,buf_len,"%d",s->dynSpread);
     if(strcmp(key,"dynCount")==0) return snprintf(buf,buf_len,"%ld,%d",s->dynCount,s->dynLastPad+1);   /* captures so far, last pad */
@@ -4526,7 +4565,7 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
     GETP("tapeNoise",tapeNoise) GETP("tapeDrive",tapeDrive) GETP("tapeHF",tapeHF)
     if(strcmp(key,"midiIn")==0){ int i=s->midiIn; if(i<0||i>2)i=0; return snprintf(buf,buf_len,"%s",midiin_opts[i]); }
     if(strcmp(key,"midiOut")==0)return snprintf(buf,buf_len,"%s",s->midiOut?"On":"Off");
-    GETP("armThresh",armThresh)
+    GETP("armThresh",armThresh) GETP("clearHold",clearHold)
     GETP("tapeLoCut",tapeLoCut) GETP("tapeWow",tapeWow) GETP("tapeFlut",tapeFlut) GETP("tapeGen",tapeGen)
     if(strcmp(key,"rootNote")==0)return snprintf(buf,buf_len,"%d",s->rootNote);
     if(strcmp(key,"sendAType")==0)return snprintf(buf,buf_len,"%s",pfx_name(s->sendAType));
@@ -4606,9 +4645,9 @@ static int get_param(void *inst, const char *key, char *buf, int buf_len) {
         /* Input / Tape chain */
         WF("inLow",s->inLow);WF("inMid",s->inMid);WF("inMidFreq",s->inMidFreq);
         WF("inHigh",s->inHigh);WF("inHighFreq",s->inHighFreq);WF("inLowFreq",s->inLowFreq);
-        WI("dynSizeA",s->dynSize);WI("syncMode",s->sync);WI("dynSizeS",s->dynSizeS);WI("dynMode",s->dynMode);WF("dynSense",s->dynSense);   /* dynSizeA: the ASYNC Size by name - "dynSize" means the CURRENT mode's Size */WI("dynSpread",s->dynSpread);WF("dynError",s->dynError);WF("dynSustain",s->dynSustain);
+        WI("dynSizeA",s->dynSize);WI("syncMode",s->sync);WI("recStart",s->recStart);WI("recLen",s->recLen);WI("recStop",s->recStop);WI("dynSizeS",s->dynSizeS);WI("dynMode",s->dynMode);WF("dynSense",s->dynSense);   /* dynSizeA: the ASYNC Size by name - "dynSize" means the CURRENT mode's Size */WI("dynSpread",s->dynSpread);WF("dynError",s->dynError);WF("dynSustain",s->dynSustain);
         WF("tapeNoise",s->tapeNoise);WF("tapeDrive",s->tapeDrive);WF("tapeHF",s->tapeHF);
-        WI("midiIn",s->midiIn);WI("midiOut",s->midiOut);WF("armThresh",s->armThresh);WF("tapeLoCut",s->tapeLoCut);WF("tapeWow",s->tapeWow);WF("tapeFlut",s->tapeFlut);WF("tapeGen",s->tapeGen);
+        WI("midiIn",s->midiIn);WI("midiOut",s->midiOut);WF("armThresh",s->armThresh);WF("clearHold",s->clearHold);WF("tapeLoCut",s->tapeLoCut);WF("tapeWow",s->tapeWow);WF("tapeFlut",s->tapeFlut);WF("tapeGen",s->tapeGen);
         /* Master + keyboard */
         WF("masterVol",s->masterVol);WI("rootNote",s->rootNote);WI("inSource",s->inSource);WI("inChan",s->inChan);WI("loopFiltMode",s->loopFilterMode);
         WF("driftAmt",s->driftAmt);WF("driftRate",s->driftRate);WF("driftSize",s->driftSize);WF("driftFb",s->driftFb);

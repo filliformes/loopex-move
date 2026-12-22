@@ -237,7 +237,7 @@ const MENU_DEFS = [
       { k:'mClockMode', opts:['Music','Free'], lbl:'ClkMd' }, { k:'mClockSpot', opts:['Pre','Post'], lbl:'ClkAt' },
       { k:'perfTrem', lo:0, hi:1, lbl:'Pump' }, { k:'perfTremRate', lo:0, hi:1, lbl:'PmpRt' },
     ],
-    [ /* Track 4 — Settings: p1 behaviour + I/O, p2 output & character */
+    [ /* Track 4 — Settings: p1 behaviour + I/O, p2 output & character, p3 pad recording (SYNC only) */
       { k:'armThresh', lo:0, hi:1, lbl:'ArmTh' },     { k:'overdubMode', opts:['Replace','Multiply','Disint'], lbl:'ODub' },
       { k:'loopFiltMode', opts:['Clean','SEM','MS-20','Steiner','Ladder4','Ladder2','Ladder1','Prophet','Oberheim','Diode','K35','Vintage'], lbl:'LpFlt' },
       { k:'rootNote', lo:24, hi:96, lbl:'Root', int:true }, { k:'inChan', opts:['Stereo','Left','Right','Sum'], lbl:'InCh' },   /* was a second InMon (same param as Input FX > Mon) */
@@ -247,6 +247,8 @@ const MENU_DEFS = [
       { k:'masterHiCut', lo:1000, hi:20000, lbl:'HiCut', int:true, step:100 }, { k:'punchWidth', lo:0, hi:1, lbl:'PWide' },
       { k:'masterEQ', opts:MEQ_NAMES, lbl:'Char' },   { k:'globalSat', lo:0, hi:2, lbl:'gSat' },
       { k:'masterGlue', lo:0, hi:1, lbl:'Glue' },     { k:'tapeLimit', lo:0, hi:1, lbl:'Limit' },
+      { k:'recStart', opts:['Beat','Bar','Cycle'], lbl:'Start' },   /* SYNC: a tap records on the next beat, the next bar, or bar 1 of the next Len cycle */
+      { k:'recLen', opts:['Tap','1 bar','2 bars','4 bars','8 bars'], lbl:'Len' },   /* SYNC: a tap closes it (default), or it closes itself after N bars */
     ],
     [ /* 4 — Dynamic (Capture button): the input plays the sampler (Onward / Continua), plus the randomiser */
       { k:'dynMode', opts:['Off','Level','Onset','Phrase','Clock'], lbl:'Dyn' },   /* Pitch and Novelty exist in the DSP enum (indices 4/5) but are hidden until their analyser is built */
@@ -451,7 +453,7 @@ let menu = -1, menuReload = false, menuPage = 0;
 const MENU_PAGED = { 0: true, 1: true, 3: true };   /* Input, Perform + Settings have a 2nd knob page */
 /* Per-page titles where the two pages are different things. Settings p1 is behaviour and
    I/O; p2 is the output machine, so calling the whole menu 'Output' would mislabel p1. */
-const MENU_PAGE_NAMES = { 0: ['Input Tape', 'Input EQ'], 3: ['Settings', 'Output'] };
+const MENU_PAGE_NAMES = { 0: ['Input Tape', 'Input EQ'], 3: ['Settings', 'Output', 'Record'] };
 function curMenuDefs() { const d = MENU_DEFS[menu]; if (!d) return null; return MENU_PAGED[menu] ? d.slice(menuPage * 8, menuPage * 8 + 8) : d; }
 function menuPages() { const d = MENU_DEFS[menu]; return (d && MENU_PAGED[menu]) ? Math.ceil(d.length / 8) : 1; }
 const menuVals = [0,0,0,0,0,0,0,0];
@@ -524,7 +526,7 @@ function enqLED(note, color) { ledQ.push([note, color]); }
 function drainLEDs() { let n = 6; while (n-- > 0 && ledQ.length) { const e = ledQ.shift(); setLED(e[0], e[1]); } }
 function padColor(i) {
     if (armedArr[i]) return blinkOn ? BrightRed : Black;    /* armed: blink red until input crosses */
-    if (syncPendArr[i] === 1) return blinkOn ? BrightRed : Black;          /* SYNC: recording on the next beat */
+    if (syncPendArr[i] === 1 || syncPendArr[i] === 3) return blinkOn ? BrightRed : Black;   /* SYNC: recording on the next beat / bar */
     if (syncPendArr[i] === 2) return blinkOn ? NeonGreen : DarkGrey;       /* SYNC: back in on the next bar */
     if (i === cloneSrc) return blinkOn ? White : DarkGrey;  /* clone source blinks */
     if (mutes[i] && voiceState[i] >= 2) return LightGrey;   /* muted (still running) = grey */
@@ -1250,7 +1252,7 @@ const FULL_NAMES = {
     masterHiCut: 'Master Hi Cut', globalSat: 'Global Sat', midiIn: 'MIDI In', armThresh: 'Arm Threshold',
     tapeDrive: 'Tape Drive', tapeWow: 'Tape Wow', tapeFlut: 'Tape Flutter', tapeHF: 'Tape HF Loss',
     tapeLoCut: 'Tape Lo Cut', tapeNoise: 'Tape Noise', tapeGen: 'Generations',
-    sessSlot: 'Session Slot', sessSave: 'Save Session', sessLoad: 'Load Session', sessClear: 'Clear All Loops', sessReset: 'Reset Current Pad', sessResetAll: 'Reset All Pads', syncMode: 'Loop Mode',
+    sessSlot: 'Session Slot', sessSave: 'Save Session', sessLoad: 'Load Session', sessClear: 'Clear All Loops', sessReset: 'Reset Current Pad', sessResetAll: 'Reset All Pads', syncMode: 'Loop Mode', recStart: 'Record Start', recLen: 'Record Length',
     fxseqRun: 'FX Seq Run', fxseqSpeed: 'Step Speed', fxseqLen: 'Pattern Length', fxseqChance: 'Play Chance',
     fxseqGate: 'Gate', fxseqSwing: 'Swing', fxseqDir: 'Direction', fxseqClear: 'Clear Pattern',
     mfCut: 'Master Cut', mfReso: 'Master Reso', mfMode: 'Filter Mode', mClock: 'Master Clock',
@@ -1529,6 +1531,8 @@ globalThis.tick = function () {
         const src = gp('inSource'), live = gp('inSrcLive');
         if (src && live === '0' && /^[SM][1-4]$/.test(src)) setMsg(src + ' unavailable - using Line');
     }
+    /* Record Start / Len act only in SYNC: in ASYNC a tap still records at once. While Settings p3 is open, say so. */
+    if (menu === 3 && menuPage === 2 && !syncOn && tickCount % 12 === 3) setMsg('ASYNC - needs SYNC (Menu K8)');
     if (captureDownAt && !captureLong && now() - captureDownAt >= CAPTURE_LONG_MS) { captureLong = true; toggleDyn(); }
     for (let t = 0; t < NV; t++) if (stepDownAt[t] && !stepLong[t] && now() - stepDownAt[t] >= STEP_LONG_MS) { stepLong[t] = true; stepOverdub(t); }
     if (dynOn && tickCount % 20 === 0) paintNav();   /* drive the listening blink */

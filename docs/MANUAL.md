@@ -139,6 +139,7 @@ Knobs 5–8 only follow a pad while it is physically held; latched pads keep run
 | Track 3 | **Send FX** | A FX | A Amount | A Macro | A Drift | B FX | B Amount | B Macro | B Drift |
 | Track 4 | **Settings** | Arm Threshold | ODub mode | **LpFlt** (loop filter) | **Root** (a note: the keyboard's root and Resonate's key) | **InCh** (input channels) | **InSrc** (input source) | MIDI In | MIDI Out |
 | Track 4 (page 2) | **Output** | Out | LoCut (20–1000 Hz) | HiCut | PWide (punch width) | Char | gSat (to 2.0) | Glue | Limit |
+| Track 4 (page 3) | **Record** (SYNC only) | Start (Beat / Bar / Cycle) | Len (Tap / 1 · 2 · 4 · 8 bars) | | | | | | |
 | Capture | **Dynamic** | Dyn (mode) | Sense | Size | Spread | Error | Sustain | Rnd Pad | Rnd All |
 | Sample | **Drift** | Drift | Rate | Size | FBk | Supr | Blur | Damp | Mix |
 | ≡ (Menu) | **Sessions** | Slot | Save | Load | Del | **Clear** | **Reset** | **Reset All** | **Mode** (ASYNC / SYNC) |
@@ -248,6 +249,7 @@ the grid the next time you turn them, and anything waiting for a beat starts at 
 |---|---|---|
 | Tap to record | starts now | starts on the **next beat** (a tap up to 1/8 beat late still catches the beat) |
 | Tap to close | exactly what you played | **whole bars** (under ¾ bar: whole beats) — it records on to the bar line, or trims |
+| Record Start / Len (Settings p3) | not used (the page says `ASYNC - needs SYNC`) | **Start = Bar**: a tap (or a threshold crossing) records on the **next bar**, with the same 1/8-beat grace from the bar line; a second tap cancels. **Start = Cycle**: a tap records from bar 1 of the next **Len**-bar cycle, counted from when Move's Play was pressed (Len = 4: bars 1, 5, 9 …), and at least 2 beats away, with no late grace, so every take lines up with the song and a guitarist has time to get back to the strings; pressing Play starts a waiting take on that bar 1. Len = Tap counts one-bar cycles. A threshold crossing starts on the next bar. **Len = 1 · 2 · 4 · 8 bars**: the take closes itself that many bars on (clamped to the bars that fit in 45 s); a tap closes it early, in whole bars. Defaults Beat / Tap are the behaviour above |
 | Threshold arm | starts when the input crosses | starts on the beat after it crosses |
 | Un-pause | from Start, now | from Start, **on the next bar** (the pad blinks while it waits) |
 | Move presses Play | — | every playing loop restarts on bar 1 |

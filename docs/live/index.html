@@ -925,13 +925,17 @@ let colors = {};
 function readColors() { for (const k of ['wave', 'wave-in', 'win', 'h1', 'h2', 'h3', 'h4', 'rec', 'dub', 'faint', 'line', 'accent']) colors[k] = css('--' + k); }
 const HC = ['h1', 'h2', 'h3', 'h4'];
 
-function headPos(v, k, now) {   /* extrapolated between snapshots (they arrive ~10x a second) */
+function headPos(v, k, now) {   /* extrapolated between snapshots (~10x a second; v.ht = when the engine measured it) */
   if (!v.ht) return v.hp[k];
-  const dt = Math.min(now - v.ht, 250);
+  const dt = Math.max(0, Math.min(now - v.ht, 500));
   let p = v.hp[k] + v.hv[k] * dt;
   const ws = v.len ? v.ws / v.len : 0, we = v.len ? (v.ws + v.wl) / v.len : 1, W = we - ws;
   if (W > 0.0001) { while (p >= we) p -= W; while (p < ws) p += W; }
   return p;
+}
+
+function recPos(v, now) {   /* the take so far, in samples, running on between snapshots */
+  return v.ht && v.rec > 0 ? Math.min(v.rec + Math.max(0, Math.min(now - v.ht, 500)) * SR / 1000, SR * MAX_S) : v.rec;
 }
 
 function draw(i, now) {
@@ -948,7 +952,7 @@ function draw(i, now) {
     return;
   }
   /* recording: the take so far fills its share of the 45 s maximum, growing to the right */
-  const span = recording ? Math.max(v.rec / (SR * MAX_S), 0.04) : 1;
+  const span = recording ? Math.max(recPos(v, now) / (SR * MAX_S), 0.04) : 1;
   const xw = w * span;
   const ws = v.len ? v.ws / v.len : 0, wl = v.len ? v.wl / v.len : 1;
   if (!recording && (ws > 0.0005 || wl < 0.9995)) {             /* the loop window (Start / End) */
@@ -982,7 +986,7 @@ function draw(i, now) {
 
 function paintMeta(i, now) {   /* the moving text: position / length */
   const v = V[i], c = cards[i];
-  if (v.s === 1) { c.pos.innerHTML = `<b>${fmtLen(v.rec)}</b>`; return; }
+  if (v.s === 1) { c.pos.innerHTML = `<b>${fmtLen(recPos(v, now))}</b>`; return; }
   if (!v.len) { c.pos.innerHTML = '<b>–</b>'; return; }
   const p = headPos(v, 0, now) * v.len - v.ws;
   const L = v.wl || v.len;
@@ -1006,7 +1010,19 @@ function paintTransport(now) {
 }
 
 /* ── snapshot intake (live and demo share it) ──────────────────────────── */
-function intake(snap, now) {
+/* When the engine took this snapshot, on the page's clock. A snapshot waits 0-100+ ms for the next poll, never less than
+ * the trip itself: the smallest (arrival - engine time) seen is the clocks' offset, let up slowly to follow their drift. */
+const CLK = { off: null };
+function snapTime(snap, now) {
+  if (!(snap.t > 0)) return now;
+  const o = now - snap.t;
+  if (CLK.off === null || Math.abs(o - CLK.off) > 1500) CLK.off = o;   /* first one, the engine restarted, or the tab slept */
+  else CLK.off = Math.min(CLK.off + 0.02, o);
+  return snap.t + CLK.off;
+}
+const HEAD_SLIP = 60;   /* ms of travel: further than this from where it should be, the head really jumped */
+function intake(snap, arrived) {
+  const now = snapTime(snap, arrived);
   G.bpm = snap.bpm; G.sync = snap.sync; G.beat = snap.beat; G.sel = snap.sel;
   for (let i = 0; i < NV; i++) {
     const v = V[i], n = snap.v[i]; if (!n) continue;
@@ -1015,14 +1031,21 @@ function intake(snap, now) {
       const p = n.h[k][1];
       if (dt > 0 && dt < 600 && n.len === v.len && n.s === v.s) {
         const ws = n.len ? n.ws / n.len : 0, W = n.len ? n.wl / n.len : 1;
-        let d = p - v.hp[k];
-        if (W > 0.0001) { if (d < -W / 2) d += W; else if (d > W / 2) d -= W; }
-        const vel = d / dt;
-        v.hv[k] = Math.abs(vel - v.hv[k]) > Math.abs(vel) * 0.5 ? vel : v.hv[k] * 0.6 + vel * 0.4;   /* a jump resets, drift smooths */
-        if (n.s === 3) v.hv[k] = 0;
-        void ws;
-      } else v.hv[k] = 0;
-      v.hp[k] = p;
+        const near = (d) => { if (W > 0.0001) { d %= W; if (d < -W / 2) d += W; else if (d > W / 2) d -= W; } return d; };
+        /* the engine moves its heads once per audio block (~20 ms steps), so one snapshot is never exact: keep the head
+         * rolling and pull it gently to the measured place; only a real jump or a new speed starts over */
+        const at = v.hp[k] + v.hv[k] * dt, err = near(p - at);
+        if (n.s === 3) { v.hv[k] = 0; v.hp[k] = p; }
+        else if (v.hv[k] === 0 || Math.abs(err) > Math.abs(v.hv[k]) * HEAD_SLIP) {
+          const nom = k ? 0 : n.spd * SR / 1000 / n.len, fits = (x) => x && Math.abs(near(p - v.hp[k] - x * dt)) < Math.abs(x) * HEAD_SLIP;
+          v.hv[k] = fits(nom) ? nom : fits(-nom) ? -nom : near(p - v.hp[k]) / dt; v.hp[k] = p;   /* head 1's speed is known: right at once, and on a very short loop */
+        }
+        else {
+          let q = at + err * 0.25; v.hv[k] += err * 0.06 / dt;
+          if (W > 0.0001) { while (q >= ws + W) q -= W; while (q < ws) q += W; }
+          v.hp[k] = q;
+        }
+      } else { v.hv[k] = 0; v.hp[k] = p; }
     }
     v.ht = now;
     const before = v.s + ':' + v.len + ':' + v.mu + ':' + v.nm + ':' + v.sp + ':' + v.arm + ':' + v.w.toFixed(2) + ':' + v.spd + ':' + v.pit;
